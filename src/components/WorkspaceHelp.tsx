@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import './workspaceHelp.css';
 
 const shared = [
+  ['Make the workspace easier to read', 'Open Accessibility & reading for larger text, a simple font, stronger contrast, or reduced motion. Preferences stay in this browser when storage is available. Press Tab from the start of the page for skip links. In the transcript, pause following to read at your own pace; Follow latest resumes scrolling. Announce new lines is optional and off by default. Use the accessible outline for a readable alternative to the map.'],
   ['Explore and edit the mind map', 'Topics are grouped into trees. Select a topic to explore it; use Tree, Linear, or Bubble to change the view. Turn on Edit to change topics or move them. Use Accessible outline and keyboard editing for a text-based alternative. Intentional edits are protected from automatic AI rewrites.'],
   ['Use the keyboard', 'Press Tab to move between controls and Enter or Space to open help sections and activate buttons. The accessible outline provides topic editing without dragging. Focus the divider beside the transcript and use the arrow keys to resize it.'],
 ];
@@ -29,6 +30,7 @@ const saved = [
 ];
 
 const destinations: Record<string, [string, string][]> = {
+  'Make the workspace easier to read': [['help-accessibility', 'Reading preferences'], ['help-transcript', 'Transcript controls'], ['help-outline', 'Accessible outline']],
   'Explore and edit the mind map': [['help-map', 'Mind map'], ['help-outline', 'Accessible outline']],
   'Use the keyboard': [['help-outline', 'Accessible outline'], ['help-transcript', 'Transcript panel']],
   'Start a meeting': [['help-record', 'Recording controls'], ['help-transcript', 'Transcript and typed input']],

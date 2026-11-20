@@ -1,3 +1,4 @@
+import AccessibilityTools from './AccessibilityTools';
 import type { MeetingAnswer, MeetingListItem, SearchHit, WorkspaceSession } from "../../sdk/client.js";
 import type { Citation, MeetingCommand, PendingChange, SavedDecision, SavedSegment, WorkspaceMeeting } from "../shared/savedMeeting.js";
 
@@ -345,6 +346,7 @@ export default function SavedWorkspace() {
 
   return (
     <main className="saved-shell">
+      <AccessibilityTools />
       <header id="help-account" tabIndex={-1} className="saved-header">
         <a className="brand" href="/workspace">
           <span className="brand-mark" aria-hidden="true">

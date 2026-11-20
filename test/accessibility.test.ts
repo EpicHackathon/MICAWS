@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import React, { act } from 'react';
+import { JSDOM } from 'jsdom';
+import { createServer } from 'vite';
+
+test('reading preferences persist safely, skip links reveal controls, and transcript updates respect the reader', async t => {
+  const dom = new JSDOM('<div id="root"></div>', {url:'http://localhost'});
+  const originals = new Map();
+  for (const key of ['window','document','navigator','HTMLElement','Element','Node','MutationObserver']) {
+    originals.set(key, Object.getOwnPropertyDescriptor(globalThis,key));
+    Object.defineProperty(globalThis,key,{value:dom.window[key],configurable:true,writable:true});
+  }
+  originals.set('IS_REACT_ACT_ENVIRONMENT',Object.getOwnPropertyDescriptor(globalThis,'IS_REACT_ACT_ENVIRONMENT'));
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const vite=await createServer({server:{middlewareMode:true,ws:false},appType:'custom'});
+  const {default:Tools}=await vite.ssrLoadModule('/src/components/AccessibilityTools.tsx');
+  const {default:Transcript,transcriptLanguageTag}=await vite.ssrLoadModule('/src/components/TranscriptPanel.tsx');
+  const {prefersReducedMotion}=await vite.ssrLoadModule('/src/shared/accessibility.ts');
+  const {createRoot}=await import('react-dom/client');
+  let root=createRoot(document.getElementById('root'));
+  t.after(async()=>{
+    await act(async()=>root.unmount());await vite.close();dom.window.close();
+    for(const [key,value] of originals) if(value)Object.defineProperty(globalThis,key,value);else delete globalThis[key];
+  });
+  const renderTools=()=>root.render(React.createElement(React.Fragment,null,
+    React.createElement(Tools), React.createElement('details',{id:'help-outline',tabIndex:-1},React.createElement('summary',null,'Outline'))));
+  await act(async()=>renderTools());
+  await act(async()=>document.querySelector('.skip-links a').click());
+  assert.equal(document.activeElement.id,'help-outline');
+  assert.equal(document.getElementById('help-outline').open,true);
+  const option=(label)=>[...document.querySelectorAll('label')].find(e=>e.textContent===label).querySelector('input');
+  await act(async()=>option('Larger text').click());
+  await act(async()=>option('Reduce motion').click());
+  assert.equal(document.documentElement.dataset.a11yLargetext,'true');
+  assert.equal(JSON.parse(dom.window.localStorage.getItem('micaws.accessibility.v1')).reduceMotion,true);
+  assert.equal(prefersReducedMotion(),true, 'JS-driven map motion respects the setting');
+  await act(async()=>root.unmount());root=createRoot(document.getElementById('root'));
+  await act(async()=>renderTools());
+  assert.equal(option('Larger text').checked,true);
+  const storage=Object.getOwnPropertyDescriptor(dom.window,'localStorage');
+  Object.defineProperty(dom.window,'localStorage',{configurable:true,get(){throw Error('blocked');}});
+  await act(async()=>option('Simple reading font').click());
+  assert.match(document.body.textContent,/browser storage is unavailable/);
+  await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Reset reading preferences').click());
+  assert.equal(document.documentElement.dataset.a11yLargetext,'false');
+  assert.equal(prefersReducedMotion(),false);
+  dom.window.matchMedia=()=>({matches:true});
+  assert.equal(prefersReducedMotion(),true, 'System reduced motion remains respected after reset');
+  Object.defineProperty(dom.window,'localStorage',storage);
+  let segments=[{time:0,speaker:'Alex',text:'Existing passage'}];
+  const renderTranscript=()=>root.render(React.createElement(Transcript,{segments,translations:['Bonjour'],translationLanguage:'French'}));
+  await act(async()=>renderTranscript());
+  const button=(label)=>[...document.querySelectorAll('button')].find(b=>b.textContent===label);
+  const scroll=document.querySelector('.transcript-scroll');
+  Object.defineProperty(scroll,'scrollHeight',{value:1000,configurable:true});
+  Object.defineProperty(scroll,'clientHeight',{value:100,configurable:true});
+  await act(async()=>button('Pause following').click());scroll.scrollTop=20;
+  segments=[...segments,{time:1,speaker:'Sam',text:'Second passage'}];
+  await act(async()=>renderTranscript());assert.equal(scroll.scrollTop,20);
+  assert.equal(document.querySelector('[aria-live]').textContent,'');
+  await act(async()=>button('Announce new lines').click());
+  assert.equal(document.querySelector('[aria-live]').textContent,'','Existing text is not replayed');
+  segments=[...segments,{time:2,speaker:'Lee',text:'New accessible passage'}];
+  await act(async()=>renderTranscript());
+  assert.match(document.querySelector('[aria-live]').textContent,/Lee: New accessible passage/);
+  assert.doesNotMatch(document.querySelector('[aria-live]').textContent,/Existing passage/);
+  await act(async()=>button('Follow latest').click());assert.equal(scroll.scrollTop,1000);
+  scroll.scrollTop=0;await act(async()=>scroll.dispatchEvent(new dom.window.Event('scroll',{bubbles:true})));
+  assert.ok(button('Follow latest'),'Scrolling up pauses following');
+  assert.equal(document.querySelector('.transcript-translation bdi').lang,'fr');
+  assert.equal(document.querySelector('.transcript-translation bdi').dir,'auto');
+  assert.equal(transcriptLanguageTag('Arabic'),'ar');assert.equal(transcriptLanguageTag('pt-BR'),'pt-BR');
+  assert.equal(transcriptLanguageTag('unknown language'),undefined);
+  assert.equal(transcriptLanguageTag('__proto__'),undefined);
+  assert.equal(transcriptLanguageTag('constructor'),undefined);
+});

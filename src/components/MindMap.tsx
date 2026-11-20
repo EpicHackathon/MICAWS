@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../shared/accessibility';
 import { Position as FlowPosition } from '@xyflow/react';
 import type { MeetingNode, MeetingEdge, MeetingState } from '../shared/meetingSchema';
 import type { Node, NodeChange, Connection } from '@xyflow/react';
@@ -199,7 +200,7 @@ function AutoFit({ shape }: { shape: string }) {
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }   // the first fit is done by `fitView`
-    const frame = requestAnimationFrame(() => fitView({ maxZoom: 1, duration: 300 }));
+    const frame = requestAnimationFrame(() => fitView({ maxZoom: 1, duration: prefersReducedMotion() ? 0 : 300 }));
     return () => cancelAnimationFrame(frame);
   }, [shape, fitView]);
   return null;

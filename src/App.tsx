@@ -1,3 +1,4 @@
+import AccessibilityTools from './components/AccessibilityTools';
 import workletUrl from './audio/chunk-processor.ts?worker&url';
 import WorkspaceHelp from './components/WorkspaceHelp.tsx';
 import { useMicrophone } from './hooks/useMicrophone.js';
@@ -140,6 +141,7 @@ export default function App() {
 
   return (
     <main className="app-container">
+      <AccessibilityTools />
       <header className="app-header">
         <div className="app-title-row">
           <a className="brand" href="#workspace" aria-label="MICAWS meeting workspace"><span className="brand-mark" aria-hidden="true">M</span>MICAWS<span className="brand-caption">Meeting workspace</span></a>

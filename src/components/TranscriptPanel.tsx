@@ -1,6 +1,15 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { TranscriptSegment } from './meetingTypes';
 import { formatTime } from '../shared/formatTime.js';
+
+const languageCodes: Record<string, string> = { english: 'en', spanish: 'es', french: 'fr', german: 'de', portuguese: 'pt', chinese: 'zh', japanese: 'ja', korean: 'ko', hindi: 'hi', arabic: 'ar' };
+export function transcriptLanguageTag(language = '') {
+  const key = language.toLowerCase().trim();
+  const named = Object.hasOwn(languageCodes, key) ? languageCodes[key] : undefined;
+  if (named) return named;
+  if (!/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(language)) return undefined;
+  try { return Intl.getCanonicalLocales(language)[0]; } catch { return undefined; }
+}
 
 // Live transcript in the side panel. Scrolls on its own and follows the newest line,
 // unless you've scrolled up to reread something (then it leaves you where you are).
@@ -14,18 +23,30 @@ type Props = {
 
 export default function TranscriptPanel({ segments = [], isRecording = false, onSeek, translations = [], translationLanguage }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const stickToBottom = useRef(true);
+  const [follow, setFollow] = useState(true);
+  const [announce, setAnnounce] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const previousCount = useRef(segments.length);
 
   function handleScroll() {
     const el = scroller.current;
     if (!el) return;
-    stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight >= 40) setFollow(false);
   }
 
   useEffect(() => {
     const el = scroller.current;
-    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
-  }, [segments.length]);
+    if (el && follow) el.scrollTop = el.scrollHeight;
+  }, [segments.length, follow]);
+
+  useEffect(() => {
+    if (announce && segments.length > previousCount.current) {
+      const latest = segments[segments.length - 1];
+      setAnnouncement(`Transcript line ${segments.length}. ${latest.speaker ? latest.speaker + ': ' : ''}${latest.text.slice(0, 1500)}`);
+    }
+    if (!announce || !segments.length) setAnnouncement('');
+    previousCount.current = segments.length;
+  }, [segments, announce]);
 
   return (
     // Labelled "Transcript" only once something has been said (an empty panel isn't a transcript yet).
@@ -37,17 +58,22 @@ export default function TranscriptPanel({ segments = [], isRecording = false, on
           {segments.length} line{segments.length === 1 ? '' : 's'}
         </span>
       </header>
-      <div className="transcript-scroll" ref={scroller} onScroll={handleScroll} tabIndex={0}>
+      <div className="transcript-reading-controls" aria-label="Transcript reading controls">
+        <button type="button" onClick={() => setFollow(value => !value)}>{follow ? 'Pause following' : 'Follow latest'}</button>
+        <button type="button" aria-pressed={announce} onClick={() => setAnnounce(value => !value)}>Announce new lines</button>
+      </div>
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
+      <div aria-label="Transcript passages" role="region" className="transcript-scroll" ref={scroller} onScroll={handleScroll} tabIndex={0}>
         {segments.length === 0 ? (
           <p className="transcript-empty">Nothing said yet. Press Start Recording to begin.</p>
         ) : (
           segments.map((segment, index) => (
-            <p key={index} className="transcript-line">
+            <p key={index} className="transcript-line" dir="auto">
               {onSeek ? <button type="button" className="transcript-time" aria-label={`Play recording at ${formatTime(segment.time)}`} onClick={() => onSeek(segment.time)}>{formatTime(segment.time)}</button>
                 : <span className="transcript-time">{formatTime(segment.time)}</span>}{' '}
               {segment.speaker && <strong className="transcript-speaker">{segment.speaker}: </strong>}
               {segment.text}
-              {translations[index] && <span className="transcript-translation" lang={translationLanguage} style={{ display: 'block' }}>Translation: {translations[index]}</span>}
+              {translations[index] && <span className="transcript-translation" style={{ display: 'block' }}><span lang="en">Translation: </span><bdi lang={transcriptLanguageTag(translationLanguage)} dir="auto">{translations[index]}</bdi></span>}
             </p>
           ))
         )}

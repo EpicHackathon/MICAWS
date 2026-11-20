@@ -111,3 +111,22 @@ to launch TypeScript services with the required runtime loader. Saved transcript
 retries use structural JSON comparisons to avoid PostgreSQL key-order conflicts.
 Generated results still undergo strict local validation of citations, bounds,
 and protected edits. Provider request allowances are not dollar spending limits.
+
+## Accessibility and reading
+
+Both workspaces provide **Accessibility & reading** near the top: larger text,
+a simple font, stronger contrast, and reduced motion. Preferences are saved only
+in this browser; if storage is blocked, they still work for the current visit.
+Reset reading preferences does not reset your meeting. Device reduced-motion
+settings remain respected. Use map zoom or the accessible outline for map text.
+
+Press Tab from the start of the page for skip links to available workspace
+sections. Links move keyboard focus and reveal collapsed panels. Transcript
+**Pause following** stops automatic scrolling; **Follow latest** resumes it.
+Scrolling upward also pauses following. **Announce new lines** is off by default;
+turn it on for polite screen-reader announcements of the latest new passage
+(without replaying the existing transcript). Original speech remains visible,
+and supported translation languages receive language and text-direction markup.
+
+These features complement browser zoom and assistive technology; they are not a
+claim of accessibility certification.

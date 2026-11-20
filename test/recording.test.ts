@@ -125,7 +125,7 @@ test('recording hook and App handle permissions, transcription retries, processi
     await until(() => requests.length === 3);
     assert.equal(transcriptions[2].body.get('start_seconds'), '1');
     assert.deepEqual(requests[2].newSegments, [{ time: 1, speaker: null, text: 'We agreed to launch next week.' }]);
-    assert.equal(document.querySelectorAll('[aria-label="Transcript"] p').length, 2);
+    assert.equal(document.querySelectorAll('[aria-label="Transcript"] .transcript-line').length, 2);
 
     holdTranscription = true;
     await click(startLabel);
