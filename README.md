@@ -130,3 +130,7 @@ and supported translation languages receive language and text-direction markup.
 
 These features complement browser zoom and assistive technology; they are not a
 claim of accessibility certification.
+
+## Planned improvements
+
+See the [implementation queue](docs/IMPLEMENTATION_QUEUE.md) for agreed session-focused improvements and the pending accessibility redesign. These items are planned, not yet implemented.
