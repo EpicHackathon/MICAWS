@@ -16,7 +16,7 @@ Improve the meeting currently open. Keep these features independent of accounts,
 - [ ] **Read aloud.** Provide separate Read/Stop controls beside the transcript and summary. Start speech only on request, prevent overlapping playback, and clearly handle unavailable browser speech support. Keep screen-reader support separate from built-in speech.
 - [ ] **Clearer recording controls.** Show recording duration, microphone activity, and audio waiting for transcription. Indicators must reflect actual state and include text alternatives.
 
-Suggested first priorities: undo/redo, map navigation, and processing feedback. The user has not fixed an implementation order.
+Prioritize the manual-edit synchronization prerequisite below before undo/redo and AI-change highlighting; improve processing feedback alongside it. The user has not fixed an implementation order.
 
 ## Previously agreed accessibility design
 
@@ -25,3 +25,29 @@ When accessibility implementation resumes, use a collapsible **Display & accessi
 ## Completion criteria
 
 Pull before editing and preserve local work. Keep the UI professional, responsive, and keyboard-accessible. Add meaningful behavioral coverage, run the relevant tests and production build, and update affected in-page instructions and README to describe actual behavior. Commit verified work locally; do not push without explicit instruction. Distinguish mocked checks from real microphone, provider, browser, and assistive-technology validation.
+
+## Manual edits and AI synchronization prerequisite
+
+- [ ] **Explicit editing intent.** Distinguish “protect my wording” from “let AI develop this idea.” Define which fields AI may change; preserve protected wording and placement. Treat existing manual edits as protected by default. Place the choice beside the affected content and document its effect.
+- [ ] **Visible reassessment state.** Track the current edit revision and the last successfully processed revision. Show when edits are waiting for editing to finish, queued, processing, awaiting retry, or reconciled. Do not imply that an edit reaching local state means the AI has processed it. Explain when summaries update and retain the previous result while a replacement is pending.
+- [ ] **Reliable edit propagation.** Reassess additions, edits, moves, and deletions even without new speech. Include the latest authoritative map and edit policy in requests; reject stale responses after newer edits or session changes. Retry failures without losing edits or duplicating successful work. Canceling a superseded request must leave the latest work pending; an explicit session reset must discard that session's work and prevent late responses from restoring it.
+- [ ] **Human-added provenance.** Preserve the distinction between a user-added idea, transcript evidence, document context, and a confirmed meeting decision. Let manual context inform derived content without inventing transcript citations or presenting a proposal as a decision. Make provenance visible and preserve it through edits and exports.
+
+Suggested dependency order: manual-edit synchronization and processing feedback, then undo/redo, then AI-change highlighting. Navigation and transcript readability can proceed alongside this work. This remains a suggested order, not authorization to implement.
+
+## Pitfalls, safeguards, and acceptance checks
+
+| Area | Planned safeguard | Focused validation |
+| --- | --- | --- |
+| Manual edits and AI | Separate protected fields from AI-editable fields; distinguish pending edits from processed revisions. Preserve pending work through quotas, outages, and cancellation. | Add/edit/move/delete without new speech; edit during an in-flight request; reject delayed responses; retry after quota/outage; reset during processing. Verify protected fields stay unchanged and permitted enrichment follows the selected policy. |
+| Undo/redo | Reverse individual manual operations rather than restoring an entire old map. Restore affected provenance, lock state, and edges; clear deletion records when intentionally restoring nodes/tasks. Detect conflicts with newer changes and explain any operation that cannot safely be reversed. Reassess the resulting state. | Undo a subtree deletion and redo it; restore a deleted task; interleave transcript/AI updates; ensure newer unrelated work survives and restored content is not rejected as deleted. |
+| Map navigation | Keep search, collapse, and focus as view state. Retain the complete map in processing context and exports. Keep focus and selection valid after edits and deletions. | Compare AI request/export content before and after hiding branches; navigate by keyboard; remove the focused node and confirm usable focus recovery. |
+| Transcript search | Search a derived view of original text; preserve stable segment references and distinguish recording offsets from display timestamps. | Corrections invalidate stale matches; absent audio produces no broken seek control; verify timestamp jumps against available recording and keyboard navigation. |
+| AI-change highlighting | Compare accepted AI output against its matching input revision. Track manual versus generated changes separately; ignore canceled/stale responses and avoid repeated highlights on retries. Use text or icons as well as color. | Interleave manual edits and AI replies, retry the same result, and verify highlights identify only accepted AI changes. |
+| Read aloud | Prevent overlap. For the initial implementation, stop speech when recording starts and disable Read while the microphone is active, with an explanation. Read a stable snapshot; stop on session switch/reset, unmount, or replacement playback. Handle unsupported speech and playback errors. | Test both recording/playback start orders, repeated clicks, changing transcript content, reset/unmount, and unavailable voices. Separate mocked speech tests from real browser/audio checks. |
+| Recording and processing feedback | Distinguish captured audio, queued upload, active transcription, received transcript, pending AI reassessment, and completed processing. Derive indicators from actual state; retain recoverable audio and offer actionable retry feedback. | Simulate slow uploads, backend unavailability, failed final chunks, successful retry, and stopping with pending work. Ensure recording duration stops while pending processing remains visible. |
+| Human-added context | Preserve source and intent instead of fabricating transcript evidence or inferring confirmation from a map edit. | Add an unsupported idea and a proposal; confirm derived output does not call either a spoken fact or confirmed decision. Check provenance after undo, processing, and export. |
+
+## Ongoing pitfall review
+
+Before proposing or implementing future changes, consider data loss, stale responses, cancellation/retry behavior, interactions with existing features, accessibility, and misleading status or provenance. Address relevant risks in the design and focused regression coverage. Recheck the final change against those risks, distinguish tested behavior from assumptions, and document remaining limitations. Do not expand into account-dependent work or silently implement other queued features.
