@@ -176,7 +176,7 @@ export class MeetingStore {
       return job;
     });
   }
-  async finish(job: MeetingJob, snapshot: SavedMeeting | number, result: Partial<SavedMeeting> | null, error = false) {
+  async finish(job: MeetingJob, snapshot: SavedMeeting | number, result: Partial<SavedMeeting> | null, error: boolean | "capacity" = false) {
     return this.transaction(async (db) => {
       // Lock meetings before jobs, matching command() to avoid lock inversions.
       let m;
@@ -202,6 +202,7 @@ export class MeetingStore {
         ) &&
         ([
           "state",
+          "editableSummaryIds",
           "lockedIds",
           "lockedTaskIds",
           "deletedNodes",
@@ -222,9 +223,10 @@ export class MeetingStore {
         return;
       }
       if (error) {
-        const attempts = rows[0].attempts + 1;
+        const waiting = error === "capacity";
+        const attempts = rows[0].attempts + (waiting ? 0 : 1);
         m.processing = attempts >= 5 ? "failed" : "retrying";
-        m.processingError =
+        m.processingError = waiting ? "Waiting for Gemini minute capacity." :
           "Processing unavailable. Your input is saved; check provider configuration or retry.";
         if (attempts >= 5)
           await db.query("DELETE FROM jobs WHERE org=$1 AND meeting_id=$2", [
@@ -238,7 +240,7 @@ export class MeetingStore {
               job.org,
               job.meeting_id,
               attempts,
-              new Date(Date.now() + Math.min(60000, 2000 * 2 ** attempts)),
+              new Date(Date.now() + (waiting ? 60000 : Math.min(60000, 2000 * 2 ** attempts))),
             ],
           );
       } else {

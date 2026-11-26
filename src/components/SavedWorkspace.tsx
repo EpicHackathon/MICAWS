@@ -1,3 +1,4 @@
+import DescriptionPermission from './DescriptionPermission.js';
 import AccessibilityTools from './AccessibilityTools';
 import type { MeetingAnswer, MeetingListItem, SearchHit, WorkspaceSession } from "../../sdk/client.js";
 import type { Citation, MeetingCommand, PendingChange, SavedDecision, SavedSegment, WorkspaceMeeting } from "../shared/savedMeeting.js";
@@ -647,7 +648,9 @@ export default function SavedWorkspace() {
                 )}
                 translationLanguage={meeting.translationLanguage}
                 mapTools={
-                  <span className="muted">Evidence and summaries below</span>
+                  <>{!locked && <DescriptionPermission nodes={meeting.state.nodes} allowed={new Set(meeting.editableSummaryIds)}
+                    onChange={(id, allow) => send({type: "descriptionPermission", id, allow})}/>}
+                    <span className="muted">Evidence and summaries below</span></>
                 }
                 transcriptTools={
                   <p className="muted">

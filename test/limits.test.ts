@@ -110,6 +110,11 @@ test('document removal and edits invalidate in-flight answers and reassess witho
   assert.deepEqual(bodies[1].lockedIds, ['user-root']);
   await act(async () => finishOld(Response.json({nodes:[], edges:[], actionItems:[]})));
   assert.equal(seen.state.nodes[0].label, 'Manual topic');
+  await act(async () => seen.setSummaryEditable('user-root', true));
+  assert.deepEqual(bodies.at(-1).editableSummaryIds, ['user-root']);
+  assert.equal(seen.editRevision, seen.processedRevision);
+  await act(async () => seen.applyEdit(s => ({...s, nodes: s.nodes.map(n => ({...n, summary:'Manual wording'}))})));
+  assert.deepEqual(bodies.at(-1).editableSummaryIds, []);
   const materials = [{id:'doc',name:'reference.txt',pages:[{page:1,text:'Background'}]}];
   await render({segments,isRecording:false,options:{materials}});
   await sleep(10);

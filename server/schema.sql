@@ -22,3 +22,5 @@ CREATE TABLE IF NOT EXISTS object_cleanup (key text PRIMARY KEY, available_at ti
 CREATE TABLE IF NOT EXISTS ai_usage (
   org text NOT NULL, day date NOT NULL, calls integer NOT NULL DEFAULT 0, PRIMARY KEY(org,day)
 );
+
+CREATE TABLE IF NOT EXISTS gemini_dispatch (started timestamptz NOT NULL);

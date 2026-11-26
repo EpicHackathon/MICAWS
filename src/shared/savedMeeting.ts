@@ -42,6 +42,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     type: z.literal("segments"),
     segments: z.array(segmentSchema).min(1).max(100),
   }),
+  z.strictObject({ type: z.literal("descriptionPermission"), id: identifier, allow: z.boolean() }),
   z.strictObject({ type: z.literal("edit"), state: meetingSchema }),
   z.strictObject({
     type: z.literal("metadata"),
@@ -79,6 +80,7 @@ export type SavedMeeting = z.infer<typeof createMeetingSchema> & {
   status: "open" | "finished";
   segments: SavedSegment[];
   state: z.infer<typeof meetingSchema>;
+  editableSummaryIds?: string[];
   lockedIds: string[];
   lockedTaskIds: string[];
   deletedNodes: { id: string; label: string; summary: string }[];
@@ -209,6 +211,17 @@ export function applyCommand(current: SavedMeeting, raw: unknown) {
       );
       break;
     }
+    case "descriptionPermission": {
+      if (!next.state.nodes.some(n => n.id === command.id)) fail(404, "Topic no longer exists.");
+      const ids = new Set(next.editableSummaryIds);
+      if (ids.has(command.id) === command.allow && next.lockedIds.includes(command.id)) break;
+      if (command.allow) ids.add(command.id);
+      else ids.delete(command.id);
+      next.editableSummaryIds = [...ids];
+      next.lockedIds = [...new Set([...next.lockedIds, command.id])];
+      reprocess = true;
+      break;
+    }
     case "edit": {
       for (const item of [...command.state.nodes, ...command.state.actionItems]) identifier.parse(item.id);
       if (
@@ -218,12 +231,16 @@ export function applyCommand(current: SavedMeeting, raw: unknown) {
         fail(413, "Meeting map limit reached.");
       function compare<T extends { id: string }>(before: T[], after: T[], locks: string[]) {
         const { currentIds, changedIds, deleted } = diffMapItems(before, after, same);
-        return { locks: [...new Set([...locks, ...changedIds])].filter((id) => currentIds.has(id)), deleted };
+        return { changedIds, locks: [...new Set([...locks, ...changedIds])].filter((id) => currentIds.has(id)), deleted };
       }
       const nodes = compare(next.state.nodes, command.state.nodes, next.lockedIds);
       const tasks = compare(next.state.actionItems, command.state.actionItems, next.lockedTaskIds);
+      next.editableSummaryIds = next.editableSummaryIds?.filter(id =>
+        nodes.locks.includes(id) && !nodes.changedIds.includes(id));
       next.lockedIds = nodes.locks;
       next.lockedTaskIds = tasks.locks;
+      next.deletedNodes = next.deletedNodes.filter(node => !command.state.nodes.some(current => current.id === node.id));
+      next.deletedTaskIds = next.deletedTaskIds.filter(id => !command.state.actionItems.some(current => current.id === id));
       next.deletedNodes.push(...nodes.deleted.map(({ id, label, summary }) => ({ id, label, summary })));
       next.deletedTaskIds.push(...tasks.deleted.map(({ id }) => id));
       next.state = command.state;

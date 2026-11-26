@@ -5,7 +5,7 @@ type TranscriptSegment = MeetingRequest['newSegments'][number];
 type ProcessorOptions = { paused?: boolean; materials?: NonNullable<MeetingRequest['materials']>; outputLanguage?: string };
 type InternalMeeting = {
   state: MeetingState; cursor: number; request: AbortController | null;
-  editsDuringRequest: ((state: MeetingState) => MeetingState)[]; failures: number;
+  editableSummaries: Set<string>; editRevision: number; processedRevision: number; failures: number;
   retryTimer: ReturnType<typeof setTimeout> | null; locked: Set<string>;
   lastCallAt: number; lastReassessmentAt: number | null; limited: boolean;
   deletedNodes: Map<string, { id: string; label: string; summary: string }>;
@@ -27,7 +27,7 @@ export const processorTiming = {
 };
 // locked: ids of topics people edited by hand; sent with every update so the AI leaves them alone.
 const freshMeeting = (): InternalMeeting => ({
-  state: emptyMeetingState, cursor: 0, request: null, editsDuringRequest: [], failures: 0, retryTimer: null,
+  state: emptyMeetingState, cursor: 0, request: null, editableSummaries: new Set(), editRevision: 0, processedRevision: 0, failures: 0, retryTimer: null,
   locked: new Set(), lastCallAt: 0, lastReassessmentAt: null, limited: false,
   deletedNodes: new Map(), deletedTaskIds: new Set(), lockedTaskIds: new Set(), dirty: false,
 });
@@ -89,7 +89,6 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
   const [state, setState] = useState<MeetingState>(emptyMeetingState);
   const [error, setError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  // editsDuringRequest: hand edits made while the AI is working; replayed on its answer.
   const meeting = useRef(freshMeeting());
   const latest = useRef({ segments, isRecording, paused, materials, outputLanguage });
   const contextKey = JSON.stringify({ materials, outputLanguage });
@@ -138,7 +137,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
     current.lastCallAt = Date.now();
     const controller = new AbortController();
     current.request = controller;
-    current.editsDuringRequest = [];
+    const inputRevision = current.editRevision;
     setIsProcessing(true);
     setError(null);
     let succeeded = false;
@@ -148,6 +147,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
         current.state,
         {
           signal: controller.signal,
+          editableSummaryIds: [...current.editableSummaries],
           lockedIds: [...current.locked],
           historicalContext,
           reassessment,
@@ -159,19 +159,15 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
         },
       );
       if (meeting.current !== current || current.request !== controller || controller.signal.aborted) return;
-      // The AI answered based on the map from before any edits made meanwhile: replay them.
-      let merged = next;
-      for (const edit of current.editsDuringRequest) {
-        try { merged = edit(merged); } catch { /* edit no longer applies (e.g. topic changed) */ }
-      }
-      current.editsDuringRequest = [];
+      if (inputRevision !== current.editRevision) return;
+      current.processedRevision = inputRevision;
       current.cursor = end;
-      current.state = merged;
+      current.state = next;
       current.dirty = false;
       if (reassessment || current.lastReassessmentAt === null) {
         current.lastReassessmentAt = Date.now();
       }
-      setState(merged);
+      setState(next);
       current.failures = 0;
       succeeded = true;
     } catch (cause) {
@@ -219,8 +215,18 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
     const nodes = diffMapItems(current.state.nodes, next.nodes, (a, b) =>
       a.label === b.label && a.summary === b.summary && a.parentId === b.parentId);
     const tasks = diffMapItems(current.state.actionItems, next.actionItems, (a, b) => a.text === b.text);
-    for (const id of nodes.changedIds) current.locked.add(id);
-    for (const { id, label, summary } of nodes.deleted) current.deletedNodes.set(id, { id, label, summary });
+    for (const id of nodes.changedIds) {
+      current.locked.add(id);
+      current.editableSummaries.delete(id);
+      current.deletedNodes.delete(id);
+    }
+    for (const id of tasks.changedIds) current.deletedTaskIds.delete(id);
+    current.editRevision++;
+    for (const { id, label, summary } of nodes.deleted) {
+      current.deletedNodes.set(id, { id, label, summary });
+      current.editableSummaries.delete(id);
+      current.locked.delete(id);
+    }
     for (const task of tasks.deleted) current.deletedTaskIds.add(task.id);
     for (const id of tasks.changedIds) current.lockedTaskIds.add(id);
     current.request?.abort();
@@ -231,6 +237,14 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
     setIsProcessing(false);
     setRevision(value => value + 1);
   }, []);
+
+  function setSummaryEditable(id: string, enabled: boolean) {
+    const current = meeting.current;
+    current.locked.add(id);
+    if (enabled) current.editableSummaries.add(id);
+    else current.editableSummaries.delete(id);
+    applyEdit(state => state);
+  }
 
   const invalidate = useCallback(() => {
     const old = meeting.current;
@@ -252,6 +266,6 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
   // Transcript lines said but not yet on the map (shown while editing pauses updates).
   const pendingCount = Math.max(0, segments.length - meeting.current.cursor) + (meeting.current.dirty ? 1 : 0);
 
-  return { state, isProcessing, error, processPending, reset, applyEdit, pendingCount,
+  return { setSummaryEditable, editableSummaries: meeting.current.editableSummaries, editRevision: meeting.current.editRevision, processedRevision: meeting.current.processedRevision, state, isProcessing, error, processPending, reset, applyEdit, pendingCount,
     context: { materials, outputLanguage, deletedNodes: [...meeting.current.deletedNodes.values()], deletedTaskIds: [...meeting.current.deletedTaskIds], lockedTaskIds: [...meeting.current.lockedTaskIds] } };
 }

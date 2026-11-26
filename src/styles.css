@@ -472,3 +472,7 @@ textarea:focus {
 .meeting-outline label { display: flex; flex-direction: column; gap: .25rem; }
 select, input, textarea { max-width: 100%; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+#help-map .panel-heading { flex-wrap: wrap; }
+#help-map .panel-heading .field-label,
+#help-map .panel-heading select { min-width: 0; max-width: 100%; }

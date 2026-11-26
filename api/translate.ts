@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GeminiCapacityError } from '../server/geminiBudget.js';
 import { createLiveFallback, generateGemini } from '../server/gemini.js';
 import { generateWithOllama } from './ollama.js';
 const requestSchema = z.strictObject({ targetLanguage: z.string().min(1).max(60), texts: z.array(z.string().max(10000)).min(1).max(10) });
@@ -28,7 +29,8 @@ export function createTranslationHandler({ env = process.env, generateText = gen
       const result = resultSchema.parse(JSON.parse(text));
       if (result.translations.length !== input.texts.length || result.translations.some((text, i) => input.texts[i].trim() && !text.trim())) throw new Error('Invalid translation count');
       return Response.json(result);
-    } catch {
+    } catch (cause) {
+      if (cause instanceof GeminiCapacityError) return fail(429, cause.message);
       return fail(502, 'Translation failed. Check the selected AI server and retry; original transcript is preserved.');
     }
   };

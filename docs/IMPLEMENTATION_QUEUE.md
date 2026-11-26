@@ -2,6 +2,12 @@
 
 Queued by the user on November 25, 2026. These are planned changes, not implemented features. Queueing does not authorize starting implementation yet. Recheck existing functionality before implementing each item; extend it rather than duplicate it.
 
+## First milestone handoff
+
+Live and saved workspaces can grant AI permission to develop an individual topic description. A later manual edit protects that wording again. Live edits expose reassessment status and discard superseded results. Gemini attempts share a configurable rolling minute budget across features. Pilot workers coordinate reservations in PostgreSQL and defer jobs when local capacity is exhausted. Standalone development coordinates within one server process.
+
+Next milestones cover contextual transcript corrections and propagation, followed by interface improvements and end-to-end acceptance. Long-session fairness, real-provider quality and latency, and real-browser accessibility remain release checks.
+
 ## Scope
 
 Improve the meeting currently open. Keep these features independent of accounts, authentication changes, user profiles, shared libraries, hosted sharing, and persistent meeting history. Account-related work is deferred pending the team's discussion. Presentation mode is explicitly excluded.

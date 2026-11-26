@@ -134,3 +134,5 @@ claim of accessibility certification.
 ## Planned improvements
 
 See the [implementation queue](docs/IMPLEMENTATION_QUEUE.md) for agreed session-focused improvements and the pending accessibility redesign. These items are planned, not yet implemented.
+
+Live map edits are reassessed after Done editing, even without new speech. Use the map permission selector to allow AI to develop a topic description. Manual edits protect it again. Gemini attempts across features and model fallback share a rolling 60-second budget. Set GEMINI_REQUESTS_PER_MINUTE to 1–15 (default 15). Pilot processes coordinate through the migrated PostgreSQL database. Standalone development uses a process-local budget that resets on restart. Share the pilot database across replicas using the same quota.

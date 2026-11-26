@@ -83,6 +83,7 @@ export const requestSchema = z.strictObject({
   })).max(16).optional(),
   reassessment: z.boolean().optional(),
   // Topics people edited by hand (renamed/moved/added). The AI must not move, rename or delete them.
+  editableSummaryIds: z.array(z.string()).optional(),
   lockedIds: z.array(z.string()).optional(),
 }).superRefine((request, ctx) => {
   const historyLength = (request.historicalContext || [])

@@ -1,3 +1,4 @@
+import { reserveDatabaseSlot, GeminiCapacityError } from "../server/geminiBudget.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -481,6 +482,11 @@ test(
     );
     const next = await store.claim();
     assert.notEqual(next.lease, claims.find(Boolean).lease);
+    const snapshot = await store.get("a", m.id);
+    await store.finish(next, snapshot, null, "capacity");
+    const deferred = await store.pool.query("SELECT attempts, lease, available_at > now() AS waiting FROM jobs");
+    assert.deepEqual(deferred.rows, [{attempts:0, lease:null, waiting:true}]);
+    assert.equal((await store.get("a", m.id)).processing, "retrying");
   },
 );
 
@@ -519,4 +525,17 @@ test("reserved object keys cannot become transcript or task identifiers", () => 
   const repeated = await store.command("a", m.id, saved.revision, command([segment()]));
   assert.equal(repeated.revision, saved.revision);
   assert.deepEqual(repeated.segments, saved.segments);
+});
+
+test("independent connections share Gemini slots across restarts", {skip: !process.env.MICAWS_TEST_DATABASE_URL}, async t => {
+  const store = await fixture(t);
+  const results = await Promise.allSettled(Array.from({length: 20}, () => reserveDatabaseSlot(store.pool, 15)));
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 15);
+  assert.ok(results.every(r => r.status === "fulfilled" || r.reason instanceof GeminiCapacityError));
+  const other = new pg.Pool(store.pool.options);
+  try {
+    await assert.rejects(reserveDatabaseSlot(other, 15), GeminiCapacityError);
+    await store.pool.query("UPDATE gemini_dispatch SET started = now() - interval '61 seconds'");
+    await reserveDatabaseSlot(other, 15);
+  } finally { await other.end(); }
 });

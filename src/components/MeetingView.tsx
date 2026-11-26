@@ -98,7 +98,7 @@ export default function MeetingView({
       )}
       <div className="meeting-layout" ref={layoutRef}>
         <div id="help-map" tabIndex={-1} className="meeting-map-area">
-            <div className="panel-heading"><div><span className="eyebrow">Explore ideas</span><h2>Mind map</h2></div>{mapTools}</div>
+            <div className="panel-heading"><div><span className="eyebrow">Explore ideas</span><h2>Mind map</h2></div>{!showSample && mapTools}</div>
             {!nodes.length ? (
                 // empty map box (same size as the map) with the message centered inside
                 <div className="mindmap-frame mindmap-empty">

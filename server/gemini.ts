@@ -1,3 +1,4 @@
+import { reserveGemini, GeminiCapacityError } from './geminiBudget.js';
 import { GoogleGenAI } from '@google/genai';
 
 export async function generateGemini(
@@ -7,6 +8,7 @@ export async function generateGemini(
   systemInstruction: string,
   responseJsonSchema: object,
 ) {
+  await reserveGemini(env);
   const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY?.trim(), httpOptions: { timeout: 45_000 } });
   return (await ai.models.generateContent({
     model,
@@ -38,6 +40,7 @@ export function createLiveFallback(
       try {
         return { text: await attempt(model), ready: models.some(ready) };
       } catch (cause) {
+        if (cause instanceof GeminiCapacityError) throw cause;
         if (!isQuotaError(cause)) throw cause;
         blocked.set(model, Date.now() + cooldown);
       }

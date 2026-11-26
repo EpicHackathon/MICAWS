@@ -1,4 +1,5 @@
 import type { MeetingState } from "../src/shared/meetingSchema.js";
+import { GeminiCapacityError } from '../server/geminiBudget.js';
 import { createLiveFallback, generateGemini } from '../server/gemini.js';
 import { meetingJsonSchema, meetingSchema, requestSchema } from '../src/shared/meetingSchema.js';
 import { getDemoState } from '../src/shared/demo.js';
@@ -14,7 +15,7 @@ Add a sibling topic when new evidence concerns a distinct theme, even if only on
 Summaries must be complete, concise factual sentences. Root titles name their tree's subject. Merge genuinely overlapping AI-created nodes without losing their supported facts. Retain stable IDs of retained nodes and update canonical edges after moves.
 
 MANUAL EDITS AND REASSESSMENT
-previousState is authoritative. lockedIds and user- nodes must retain their exact id, label, summary, importance and parentId. Do not delete or merge them away. deletedNodes are deliberate removals: do not recreate their IDs or topics under new IDs, even when older transcript or documents mention them. Explicit user restoration takes precedence.
+previousState is authoritative. lockedIds and user- nodes must retain their exact id, label, summary, importance and parentId. For editableSummaryIds only, develop the summary using supported context while keeping the other fields exact. Manual ideas are context and do not establish a decision or commitment. Do not delete or merge them away. deletedNodes are deliberate removals: do not recreate their IDs or topics under new IDs, even when older transcript or documents mention them. Explicit user restoration takes precedence.
 On reassessment, regenerate derived content to reflect current edits, materials, and evidence; remove obsolete AI-created content if it is no longer supported. Current manual corrections override older conflicting transcript. Do not treat reassessment or elapsed time as new evidence.
 Tasks in lockedTaskIds must retain their exact id and text; deletedTaskIds must not return. During reassessment, update/remove other tasks when contradicted or made obsolete by current edits. Otherwise preserve existing tasks. Add only explicitly agreed or assigned commitments, with owners only when identified. Do not infer tasks from background documents or suggestions.
 
@@ -33,7 +34,7 @@ function generate(input: unknown, env: NodeJS.ProcessEnv, model: string) {
 //  - every topic people edited by hand (lockedIds, or ids starting with "user-"), in the same place,
 //  - most of the map: one update can't drop more than a third of the topics (guards against a
 //    bad answer wiping the map; a merge removes only the duplicates).
-export function preservesPrevious(next: MeetingState, previous: MeetingState, lockedIds: string[] = [], { reassessment = false, lockedTaskIds = [], deletedNodes = [], deletedTaskIds = [] }: { reassessment?: boolean; lockedTaskIds?: string[]; deletedNodes?: { id: string; label: string }[]; deletedTaskIds?: string[] } = {}) {
+export function preservesPrevious(next: MeetingState, previous: MeetingState, lockedIds: string[] = [], { editableSummaryIds = [], reassessment = false, lockedTaskIds = [], deletedNodes = [], deletedTaskIds = [] }: { editableSummaryIds?: string[]; reassessment?: boolean; lockedTaskIds?: string[]; deletedNodes?: { id: string; label: string }[]; deletedTaskIds?: string[] } = {}) {
   const nodes = new Map(next.nodes.map(node => [node.id, node]));
   const tasks = new Map(next.actionItems.map(task => [task.id, task.text]));
   const locked = new Set(lockedIds);
@@ -50,7 +51,7 @@ export function preservesPrevious(next: MeetingState, previous: MeetingState, lo
       return updated
         && updated.parentId === node.parentId
         && updated.label === node.label
-        && updated.summary === node.summary
+        && (editableSummaryIds.includes(node.id) || updated.summary === node.summary)
         && updated.importance === node.importance;
     });
   const kept = previous.nodes.filter(node => nodes.has(node.id)).length;
@@ -63,7 +64,7 @@ export function preservesPrevious(next: MeetingState, previous: MeetingState, lo
 export function restoreKeptTasks(
   next: MeetingState['actionItems'],
   previous: MeetingState['actionItems'],
-  { reassessment = false, lockedTaskIds = [], deletedTaskIds = [] }: { reassessment?: boolean; lockedTaskIds?: string[]; deletedTaskIds?: string[] } = {},
+  { editableSummaryIds = [], reassessment = false, lockedTaskIds = [], deletedTaskIds = [] }: { editableSummaryIds?: string[]; reassessment?: boolean; lockedTaskIds?: string[]; deletedTaskIds?: string[] } = {},
 ) {
   const kept = previous.filter(task => !deletedTaskIds.includes(task.id) && (!reassessment || lockedTaskIds.includes(task.id)));
   const keptIds = new Set(kept.map(task => task.id));
@@ -140,7 +141,8 @@ export function createHandler({ env = process.env, generateText = generate } = {
           if (output === undefined) return error(429, result.ready
             ? 'All configured Gemini models reached their request quota. Pending meeting input is preserved; retry after the quota cooldown.'
             : 'All configured Gemini models are temporarily quota limited. Pending meeting input is preserved; retry after the quota cooldown.');
-        } catch {
+        } catch (cause) {
+          if (cause instanceof GeminiCapacityError) return error(429, cause.message);
           return error(502, 'Gemini is unavailable or rejected the request. Check your server configuration and retry.');
         }
       }

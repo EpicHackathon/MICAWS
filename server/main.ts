@@ -1,4 +1,5 @@
 import http from "node:http";
+import { GeminiCapacityError } from "./geminiBudget.js";
 import pg from "pg";
 import { MeetingStore } from "./store.js";
 import { createAuth } from "./auth.js";
@@ -51,8 +52,8 @@ async function worker() {
           meeting,
           await provider.process(job.org, meeting),
         );
-      } catch {
-        await store.finish(job, meeting, null, true);
+      } catch (error) {
+        await store.finish(job, meeting, null, error instanceof GeminiCapacityError ? "capacity" : true);
       }
     } catch {
       console.error(JSON.stringify({ event: "worker_unavailable" }));

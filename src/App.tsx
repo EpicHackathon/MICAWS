@@ -1,3 +1,4 @@
+import DescriptionPermission from './components/DescriptionPermission.js';
 import AccessibilityTools from './components/AccessibilityTools';
 import workletUrl from './audio/chunk-processor.ts?worker&url';
 import WorkspaceHelp from './components/WorkspaceHelp.tsx';
@@ -81,7 +82,9 @@ export function MeetingResults({ segments, isRecording, clearTranscript, onManua
         summary={meetingSummary.summary}
         onRegenerateSummary={meetingSummary.regenerate}
         onSeek={onSeek} translations={translations} translationLanguage={translationLanguage}
-        mapTools={<label className="field-label">Output language <select aria-label="Map and summary language" value={outputLanguage} onChange={event => setOutputLanguage(event.target.value)}>{languages.map(language => <option key={language}>{language}</option>)}</select></label>}
+        mapTools={<><DescriptionPermission nodes={state.nodes} allowed={processor.editableSummaries} onChange={processor.setSummaryEditable}/>
+          {processor.editRevision > 0 && <span role="status">{processor.editRevision === processor.processedRevision ? 'Map edits processed' : editingMap ? 'Map edits waiting for Done editing' : error ? 'Map edits awaiting retry' : 'Reassessing map edits'}</span>}
+          <label className="field-label">Output language <select aria-label="Map and summary language" value={outputLanguage} onChange={event => setOutputLanguage(event.target.value)}>{languages.map(language => <option key={language}>{language}</option>)}</select></label></>}
         transcriptTools={<>{transcriptTools}<ManualInput key={'input-' + viewVersion} disabled={!onManualSegment} onSubmit={onManualSegment}/></>}
       />
       <div className="meeting-support-grid">

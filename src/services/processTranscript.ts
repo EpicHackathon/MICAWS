@@ -16,7 +16,7 @@ export async function processTranscript(
   const input = requestSchema.safeParse({
     newSegments,
     previousState,
-    ...Object.fromEntries((['materials', 'outputLanguage', 'deletedNodes', 'deletedTaskIds', 'lockedTaskIds'] as const).filter(key => options[key] !== undefined).map(key => [key, options[key]])),
+    ...Object.fromEntries((['editableSummaryIds', 'materials', 'outputLanguage', 'deletedNodes', 'deletedTaskIds', 'lockedTaskIds'] as const).filter(key => options[key] !== undefined).map(key => [key, options[key]])),
     ...(options.lockedIds?.length ? { lockedIds: options.lockedIds } : {}),
     ...(options.historicalContext ? { historicalContext: options.historicalContext } : {}),
     ...(options.reassessment ? { reassessment: true } : {}),

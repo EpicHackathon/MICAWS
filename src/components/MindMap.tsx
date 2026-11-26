@@ -596,7 +596,7 @@ export default function MindMap({
               {onEditingChange && (
                 <div className="edit-paused">
                   Live map updates paused while you edit. Recording continues
-                  {pendingCount > 0 ? ` · ${pendingCount} new line${pendingCount === 1 ? '' : 's'} waiting` : ''}.
+                  {pendingCount > 0 ? ` · updates waiting` : ''}.
                 </div>
               )}
             </div>
