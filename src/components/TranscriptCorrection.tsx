@@ -3,7 +3,8 @@ import { formatTime } from "../shared/formatTime.js";
 
 import type { SavedSegment } from "../shared/savedMeeting.js";
 
-export default function TranscriptCorrection({ segment, disabled, onSave }: {
+export default function TranscriptCorrection({ segment, original, review, disabled, onSave }: {
+  original?: SavedSegment; review?: (apply: (text: string) => void) => React.ReactNode;
   segment: SavedSegment; disabled: boolean; onSave: (segment: SavedSegment) => void;
 }) {
   const [text, setText] = useState(segment.text);
@@ -47,6 +48,14 @@ export default function TranscriptCorrection({ segment, disabled, onSave }: {
           maxLength={160}
         />
       </label>
+      {original && <details><summary>Earlier wording (revision {original.revision})</summary>
+        <p>{original.text}</p>
+        <button type="button" disabled={disabled || !!changed || segment.text === original.text}
+          onClick={() => onSave({...segment, revision: segment.revision + 1, text: original.text})}>Restore wording</button>
+      </details>}
+      {!disabled && !changed && text === segment.text && review?.(suggestion => onSave({
+        ...segment, revision: segment.revision + 1, text: suggestion,
+      }))}
       <small role="status">
         {changed ? "Autosaves after a short pause…" : "Saved"}
       </small>

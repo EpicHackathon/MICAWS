@@ -2,7 +2,7 @@ import express, { type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { z } from "zod";
-import { fail, searchTranscript, type SavedMeeting, type WorkspaceMeeting } from "../src/shared/savedMeeting.js";
+import { correctionContextKey, fail, searchTranscript, type SavedMeeting, type WorkspaceMeeting } from "../src/shared/savedMeeting.js";
 import { authorize, type createAuth } from "./auth.js";
 import type { objectStorage } from "./objects.js";
 import type { createProvider } from "./provider.js";
@@ -179,6 +179,21 @@ export function createSavedRouter({ store, auth, provider, objects }: SavedApiDe
   router.get(meeting + "/search", (req, res: ApiResponse) => {
     const query = new URL(req.originalUrl, "http://localhost").searchParams.get("q") || "";
     return res.status(200).json(searchTranscript(res.locals.meeting, query.slice(0, 300)));
+  });
+  router.post(meeting + "/correction-suggestion", async (req, res: ApiResponse) => {
+    const { principal, meeting: m } = res.locals;
+    const { segmentId, revision } = z.strictObject({ segmentId: z.string().min(1).max(100), revision: z.int().positive() }).parse(await jsonBody(req));
+    if (m.status !== "open" || m.segments.find(s => s.id === segmentId)?.revision !== revision)
+      fail(409, "Refresh the passage before requesting a suggestion.");
+    rate(`${principal.org}:corrections`, 15);
+    const keyFor = (snapshot: SavedMeeting) => correctionContextKey(snapshot.segments,
+      snapshot.segments.findIndex(s => s.id === segmentId));
+    const contextKey = keyFor(m);
+    const result = await provider.suggestCorrection(principal.org, m, segmentId);
+    const latest = await store.get(principal.org, m.id);
+    if (latest.status !== "open" || keyFor(latest) !== contextKey)
+      fail(409, "Nearby speech changed while checking this passage. Try again.");
+    return res.status(200).json({ ...result, contextKey });
   });
   router.post(meeting + "/ask", async (req, res: ApiResponse) => {
     const { principal, meeting: m } = res.locals;

@@ -378,6 +378,11 @@ test("authenticated HTTP integration covers create, corrected ingest, readonly a
     command([segment("s1", 2, "We agreed on Monday.")]),
   );
   assert.equal((await client.search(m.id, "Monday")).length, 1);
+  assert.equal(m.originalPassages?.[0].text, segment().text);
+  await assert.rejects(client.suggestCorrection(m.id, "s1", 1), {status:409});
+  await assert.rejects(client.suggestCorrection(m.id, "s1", 2), {status:503});
+  const readSession = await backend.issueSession(m.id, "viewer");
+  await assert.rejects(createMicawsClient({baseUrl, token:readSession.token}).suggestCorrection(m.id, "s1", 2), {status:403});
   const preflight = await fetch(`${baseUrl}/api/v1/meetings/${m.id}/commands`, {
     method: "OPTIONS",
     headers: { Origin: env.EMBED_ORIGINS },
@@ -538,4 +543,60 @@ test("independent connections share Gemini slots across restarts", {skip: !proce
     await store.pool.query("UPDATE gemini_dispatch SET started = now() - interval '61 seconds'");
     await reserveDatabaseSlot(other, 15);
   } finally { await other.end(); }
+});
+
+test("correction review uses nearby speech and keeps the first available wording after repeated revisions", async t => {
+  const passages = Array.from({length:7}, (_,i) => segment("s"+i, 1, i===3 ? "We need a cash layer." : "Context "+i, i));
+  const meeting = applyCommand(newMeeting(input()), command(passages)).meeting;
+  const patch = {heard:"cash", replacement:"cache"};
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const payload = JSON.parse(JSON.parse(options.body).messages[1].content);
+    assert.deepEqual(payload, {before:["Context 1","Context 2"],target:passages[3].text,after:["Context 4","Context 5"]});
+    return Response.json({message:{content:JSON.stringify(patch)}});
+  });
+  const provider = createProvider({AI_PROVIDER:"ollama"});
+  const proposal = await provider.suggestCorrection("test", meeting, "s3");
+  assert.equal(proposal.suggestion, "We need a cache layer.");
+  assert.equal(meeting.segments[3].revision, 1);
+  const corrected = applyCommand(meeting, command([{...passages[3], revision:2, text:proposal.suggestion}]));
+  assert.equal(corrected.reprocess, true);
+  assert.equal(corrected.meeting.lastCorrectionVersion, corrected.meeting.inputVersion);
+  const restored = applyCommand(corrected.meeting, command([{...passages[3],revision:3}])).meeting;
+  assert.deepEqual(restored.originalPassages, [passages[3]]);
+  assert.equal(restored.segments[3].revision, 3);
+  patch.heard = "unspoken";
+  assert.equal((await provider.suggestCorrection("test",meeting,"s3")).suggestion,null);
+});
+test("correction endpoint discards stale nearby evidence and accepts unrelated appends", async t => {
+  const store = await fixture(t);
+  const provider = createProvider(env);
+  let began;
+  let finish;
+  provider.suggestCorrection = async (_org, meeting, id) => {
+    began();
+    await new Promise(resolve => {finish=resolve;});
+    return {suggestion:"Reviewed wording",revision:meeting.segments.find(s=>s.id===id).revision};
+  };
+  const server = http.createServer(createApp({store, auth:createAuth(env), provider, objects:null, env}));
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const client = createMicawsClient({baseUrl:"http://127.0.0.1:"+server.address().port,token:"a".repeat(40)});
+  let meeting = await client.create(input());
+  const lines = Array.from({length:5}, (_,i)=>segment("line"+i,1,"Line "+i,i));
+  meeting = await client.command(meeting.id,meeting.revision,command(lines));
+  let started = new Promise(resolve => {began=resolve;});
+  const obsolete = client.suggestCorrection(meeting.id,"line1",1);
+  await started;
+  meeting = await client.command(meeting.id,meeting.revision,command([{...lines[2],revision:2,text:"Changed neighbor"}]));
+  finish();
+  await assert.rejects(obsolete,{status:409});
+  started = new Promise(resolve => {began=resolve;});
+  const valid = client.suggestCorrection(meeting.id,"line1",1);
+  await started;
+  meeting = await client.command(meeting.id,meeting.revision,command([segment("late",1,"Later topic",12)]));
+  finish();
+  const result = await valid;
+  assert.equal(result.suggestion,"Reviewed wording");
+  assert.ok(result.contextKey.includes("line2"));
+  assert.equal((await client.get(meeting.id)).revision, meeting.revision);
 });

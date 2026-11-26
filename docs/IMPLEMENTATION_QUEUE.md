@@ -2,6 +2,14 @@
 
 Queued by the user on November 25, 2026. These are planned changes, not implemented features. Queueing does not authorize starting implementation yet. Recheck existing functionality before implementing each item; extend it rather than duplicate it.
 
+## Resume milestone two after November 26, 2026
+
+**Completed in the saved workspace.** An editor can request one wording suggestion per passage using up to two neighboring passages on either side. Acceptance goes through the existing revision-checked segment command, queues the worker, invalidates old citations and translations, and marks the map and tasks as potentially outdated until the worker catches up. The first retained wording can be inspected, restored, and exported. Legacy meetings start with the earliest available revision. The provider receives only current source passages for this request. Nearby revisions invalidate an outstanding suggestion, while unrelated appends can proceed.
+
+**Resume here.** Bring revision-aware corrections to the live microphone workspace. Start with stable segment IDs, original text, and revisions for microphone and typed input. Keep the processor wire format compatible with strict schemas. The live map hook currently advances by array length. An edit to an already processed passage must invalidate its in-flight result and send the corrected evidence even when the segment count stays the same. Test that a later append is processed once, the summary and translation catch up, and intentional manual edits survive. Then wire the bounded context checker into live review.
+
+**Still pending.** Add automatic scheduling and criteria for automatic acceptance, explicit conflict flags beside protected items, and more targeted propagation. The saved workspace currently reassesses the meeting through its existing worker. Validate recognition quality, harmful false corrections, multilingual audio, and latency under the shared request budget before enabling unattended corrections. Recorded verification covers PostgreSQL, HTTP access and stale-response races, mocked AI transport, and simulated UI review. Real-provider quality and actual browser/audio evaluation remain open.
+
 ## First milestone handoff
 
 Live and saved workspaces can grant AI permission to develop an individual topic description. A later manual edit protects that wording again. Live edits expose reassessment status and discard superseded results. Gemini attempts share a configurable rolling minute budget across features. Pilot workers coordinate reservations in PostgreSQL and defer jobs when local capacity is exhausted. Standalone development coordinates within one server process.

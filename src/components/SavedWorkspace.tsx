@@ -10,6 +10,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { createMicawsClient } from "../../sdk/client.js";
 import { draftVault } from "../services/recoveryDraft.js";
 import MeetingView from "./MeetingView.tsx";
+import { correctionContextKey } from "../shared/savedMeeting.js";
+import CorrectionReview from "./CorrectionReview.js";
 import TranscriptCorrection from "./TranscriptCorrection.tsx";
 import { formatTime } from "../shared/formatTime.js";
 import "./savedWorkspace.css";
@@ -336,6 +338,8 @@ export default function SavedWorkspace() {
       setError(e.message);
     }
   }
+  const originalPassages = React.useMemo(() => new Map(meeting?.originalPassages?.map(s => [s.id, s])), [meeting?.originalPassages]);
+  const awaitingCorrection = meeting && (meeting.lastCorrectionVersion ?? 0) > meeting.processedVersion;
   const locked = !editable || saving || !!draft;
   const sameSeries = meetings.filter(
     (m) =>
@@ -650,7 +654,9 @@ export default function SavedWorkspace() {
                 mapTools={
                   <>{!locked && <DescriptionPermission nodes={meeting.state.nodes} allowed={new Set(meeting.editableSummaryIds)}
                     onChange={(id, allow) => send({type: "descriptionPermission", id, allow})}/>}
-                    <span className="muted">Evidence and summaries below</span></>
+                    <span className="muted" role="status">{awaitingCorrection
+                      ? "Transcript corrected. The map and tasks may still reflect the earlier wording."
+                      : "Evidence and summaries below"}</span></>
                 }
                 transcriptTools={
                   <p className="muted">
@@ -1029,6 +1035,7 @@ export default function SavedWorkspace() {
               </div>
               <section id="help-progress" tabIndex={-1} className="saved-card">
                 <h2>Task progress</h2>
+                  {awaitingCorrection && <p>Review tasks after the corrected passage has been processed.</p>}
                 {meeting.state.actionItems.length ? (
                   meeting.state.actionItems.map((t) => (
                     <label key={t.id} className="task-progress">
@@ -1070,10 +1077,20 @@ export default function SavedWorkspace() {
                     <summary>
                       Review and correct passages ({meeting.segments.length})
                     </summary>
-                    {meeting.segments.map((s) => (
+                    {meeting.segments.map((s, index) => (
                       <TranscriptCorrection
-                        key={`${s.id}-${s.revision}`}
+                        key={`${meeting.id}-${s.id}-${s.revision}`}
                         segment={s}
+                        original={originalPassages.get(s.id)}
+                        review={config?.provider && config.provider !== "mock" ? apply =>
+                          <CorrectionReview key={correctionContextKey(meeting.segments, index)}
+                            request={async signal => {
+                              const result = await client.suggestCorrection(meeting.id, s.id, s.revision, signal);
+                              if (result.contextKey !== correctionContextKey(meeting.segments, index))
+                                throw new Error("Refresh the passage to review the latest nearby speech.");
+                              return result;
+                            }}
+                            apply={apply}/> : undefined}
                         disabled={locked || meeting.status !== "open"}
                         onSave={(updated) =>
                           send({ type: "segments", segments: [updated] })

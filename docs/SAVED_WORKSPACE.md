@@ -89,7 +89,7 @@ await micaws.command(meeting.id, current.revision, {
 
 Keep each segment ID stable, and increase its revision when correcting it. Times are seconds on the recording timeline. Delayed arrivals are sorted by time and ID. An older revision is ignored; an identical revision/text is a no-op; different text at an already-used revision is rejected. Reuse the same operation ID for retries after an uncertain response. Receipt records prevent replaying an accepted command, including a manual map edit.
 
-All mutations require the current meeting revision through `If-Match`. A conflict returns 409; fetch the latest meeting and review the change before retrying. Do not silently overwrite a different user's correction. The browser encrypts each pending command before sending it. Its recovery key is available only after editor authorization for that meeting. Accepted commands are committed before acknowledgment. Original and corrected segment versions are **not** retained as a full audit history: the latest segment revision replaces prior text.
+All mutations require the current meeting revision through `If-Match`. A conflict returns 409; fetch the latest meeting and review the change before retrying. Do not silently overwrite a different user's correction. The browser encrypts each pending command before sending it. Its recovery key is available only after editor authorization for that meeting. Accepted commands are committed before acknowledgment. The latest revision powers search, evidence and generation. On the first replacement of each passage the server retains its prior version in `originalPassages`, included in the meeting export and removed with the meeting. For older meetings this baseline starts with the earliest version available after upgrading. Restoring wording creates a new revision.
 
 Pending drafts survive browser refresh in encrypted local storage, assuming the browser permits storage. Reconnect to the same meeting, inspect **Pending change**, and retry or discard it. Transcript retries can use the latest meeting revision because each segment has its own revision check. Conflicting map changes require manual reconciliation. Rotating `SESSION_SECRET` makes old encrypted drafts unrecoverable; finish saving drafts first. Unsaved keystrokes during the one-second debounce and in explicit-submit forms are not guaranteed to survive a tab crash. Recording uploads do not use the encrypted text outbox.
 
@@ -121,6 +121,7 @@ Every endpoint except health/readiness/config requires `Authorization: Bearer ..
 | `POST /api/v1/sessions` | Service-key-only browser session issuance |
 | `GET, POST /api/v1/meetings` | List / create within the authorized organization |
 | `GET, DELETE /api/v1/meetings/:id` | Load / delete meeting |
+| `POST /api/v1/meetings/:id/correction-suggestion` | Editor only. Send `segmentId` and its current `revision` for an open meeting. Returns suggested wording or `null`. Apply a reviewed suggestion using a revision-checked segment command. |
 | `POST /api/v1/meetings/:id/commands` | Revision-checked mutation; optional UUID `Idempotency-Key` |
 | `GET /api/v1/meetings/:id/events?after=0` | SSE revisions with persistent event IDs; reconnect using cursor |
 | `GET /api/v1/meetings/:id/search?q=...` | Transcript search |

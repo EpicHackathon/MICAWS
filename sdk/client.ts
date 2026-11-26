@@ -70,6 +70,9 @@ export function createMicawsClient({ baseUrl = "", token, fetchImpl = fetch }: {
       }),
     search: (id: string, query: string) =>
       request<SearchHit[]>(`${path(id)}/search?q=${encodeURIComponent(query)}`),
+    suggestCorrection: (id: string, segmentId: string, revision: number, signal?: AbortSignal) =>
+      request<{ suggestion: string | null; revision: number; contextKey: string }>(`${path(id)}/correction-suggestion`,
+        { method: "POST", body: { segmentId, revision }, signal }),
     ask: (id: string, question: string) =>
       request<MeetingAnswer>(`${path(id)}/ask`, { method: "POST", body: { question } }),
     remove: (id: string) => request<{ deleted: boolean }>(path(id), { method: "DELETE" }),

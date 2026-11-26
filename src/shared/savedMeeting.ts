@@ -79,6 +79,8 @@ export type SavedMeeting = z.infer<typeof createMeetingSchema> & {
   processedVersion: number;
   status: "open" | "finished";
   segments: SavedSegment[];
+  originalPassages?: SavedSegment[];
+  lastCorrectionVersion?: number;
   state: z.infer<typeof meetingSchema>;
   editableSummaryIds?: string[];
   lockedIds: string[];
@@ -171,7 +173,11 @@ export function applyCommand(current: SavedMeeting, raw: unknown) {
           continue;
         }
         byId.set(segment.id, segment);
-        if (old) corrected = true;
+        if (old) {
+          corrected = true;
+          next.originalPassages ??= [];
+          if (!next.originalPassages.some(s => s.id === old.id)) next.originalPassages.push(old);
+        }
         reprocess = true;
       }
       if (!reprocess)
@@ -192,6 +198,7 @@ export function applyCommand(current: SavedMeeting, raw: unknown) {
         ]),
       );
       if (corrected) {
+        next.lastCorrectionVersion = current.inputVersion + 1;
         next.summary = [];
         next.decisions = next.decisions
           .filter((d) => d.confirmed)
@@ -318,6 +325,12 @@ export function applyCommand(current: SavedMeeting, raw: unknown) {
   }
   next.revision += 1;
   return { meeting: next, changed: true, reprocess };
+}
+
+// Only revisions that supply words to the correction provider invalidate a suggestion.
+export function correctionContextKey(segments: SavedSegment[], index: number) {
+  if (index < 0 || index >= segments.length) return "";
+  return JSON.stringify(segments.slice(Math.max(0, index - 2), index + 3).map(s => [s.id, s.revision]));
 }
 
 export function searchTranscript(meeting: Pick<SavedMeeting, "segments">, query: string) {
