@@ -87,3 +87,10 @@ button { font-family: inherit; font-size: 13px; border-radius: 8px; }
   .panel-heading { align-items: flex-start; }
   .meeting-map-area { padding: 12px; }
 }
+
+.live-wording { min-width: 0; margin-bottom: .5rem; }
+.live-wording summary { cursor: pointer; }
+.transcript-tools .live-wording .field-label { display: grid; margin-block: .5rem; }
+.transcript-tools .live-wording select, .live-wording textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
+.live-wording textarea { min-height: 4.5rem; resize: vertical; }
+.live-wording p { overflow-wrap: anywhere; }

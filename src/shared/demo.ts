@@ -1,6 +1,6 @@
 import type { MeetingState } from './meetingSchema.js';
 type TranscriptSegment = { time: number; speaker: string | null; text: string };
-type DemoContext = { deletedNodes?: { id: string; label: string }[]; materials?: { id: string; name: string; pages: { page: number; text: string }[] }[]; deletedTaskIds?: string[] };
+type DemoContext = { lockedIds?: string[]; corrections?: (TranscriptSegment & {previousText:string; previousStillSpoken?:boolean})[]; deletedNodes?: { id: string; label: string }[]; materials?: { id: string; name: string; pages: { page: number; text: string }[] }[]; deletedTaskIds?: string[] };
 import { rebuildEdges } from './mapEdits.js';
 const segment = (time: number, speaker: string | null, text: string) => ({ time, speaker, text });
 
@@ -101,7 +101,13 @@ function quoteMockInput(segments: TranscriptSegment[], previousState: MeetingSta
 
 // Mock mode quotes document evidence without claiming that background facts are decisions.
 export function getDemoState(segments: TranscriptSegment[], previousState: MeetingState, context: DemoContext = {}) {
-  const state = getBaseDemoState(segments, previousState);
+  const corrections = context.corrections ?? [];
+  const obsolete = new Set(corrections.filter(c => !c.previousStillSpoken).map(c => c.previousText));
+  const nodesToKeep = previousState.nodes.filter(n => !n.id.startsWith('mock-note-') ||
+    !obsolete.has(n.summary) || context.lockedIds?.includes(n.id) || previousState.nodes.some(child => child.parentId === n.id));
+  const baseline = nodesToKeep.length === previousState.nodes.length ? previousState :
+    {...previousState, nodes:nodesToKeep, edges:rebuildEdges(nodesToKeep)};
+  const state = quoteMockInput(corrections, getBaseDemoState(segments, baseline));
   const deleted = new Set((context.deletedNodes || []).map(node => node.id));
   const labels = new Set((context.deletedNodes || []).map(node => node.label.trim().toLowerCase()));
   const selected = new Set((context.materials || []).map(doc => 'material-' + doc.id));

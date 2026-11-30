@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { useMeetingSummary } from '../src/hooks/useMeetingSummary.js';
+import { useTranslations } from '../src/hooks/useTranslations.js';
 import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 import { createHandler } from '../api/process.js';
@@ -10,7 +12,7 @@ import { useMeetingProcessor, processorTiming } from '../src/hooks/useMeetingPro
 const sleep = ms => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); });
 const line = (time, text) => ({ time, speaker: null, text });
 
-async function setup(t) {
+async function setup(t, probe = props => useMeetingProcessor(props.segments, props.isRecording, 1_000_000, props.options)) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });
   const originals = [];
   for (const key of ['window', 'document', 'navigator', 'HTMLElement', 'Node']) {
@@ -24,7 +26,7 @@ async function setup(t) {
   const root = createRoot(document.getElementById('root'));
   const seen = {};
   function Probe(props) {
-    Object.assign(seen, useMeetingProcessor(props.segments, props.isRecording, 1_000_000, props.options));
+    Object.assign(seen, probe(props));
     return null;
   }
   const render = props => act(async () => root.render(React.createElement(Probe, props)));
@@ -124,4 +126,69 @@ test('document removal and edits invalidate in-flight answers and reassess witho
   assert.equal(bodies.at(-1).materials.length,0);
   assert.equal(bodies.at(-1).newSegments.length,0);
   assert.equal(bodies.at(-1).reassessment,true);
+});
+test('corrections replace processed evidence without duplicating a concurrent append or accepting stale results', async t => {
+  const {render,seen} = await setup(t);
+  const calls = [];
+  const completions = [];
+  t.mock.method(globalThis,'fetch', async (_url,opts) => {
+    calls.push(JSON.parse(opts.body));
+    return new Promise(resolve => completions.push(() => resolve(Response.json({nodes:[],edges:[],actionItems:[]}))));
+  });
+  const old = line(1,'Launch on Friday');
+  const revised = line(1,'Do not launch Friday');
+  const tail = line(2,'Next topic');
+  await render({segments:[old],isRecording:false});
+  await act(async () => completions[0]());
+  await render({segments:[revised],isRecording:false});
+  assert.deepEqual(calls[1].corrections,[{...revised,previousText:old.text,previousStillSpoken:false}]);
+  assert.deepEqual(calls[1].newSegments,[]);
+  const again = line(1,'Launch next month');
+  await render({segments:[again,tail],isRecording:false});
+  await act(async () => completions[1]());
+  assert.equal(seen.isProcessing,true);
+  assert.deepEqual(calls[2].corrections,[{...again,previousText:old.text,previousStillSpoken:false}]);
+  assert.deepEqual(calls[2].newSegments,[tail]);
+  await act(async () => completions[2]());
+  assert.equal(seen.pendingCount,0);
+});
+test('translation appends wait behind active work and a corrected passage replaces only obsolete translations', async t => {
+  const {render, seen} = await setup(t, p => useTranslations(p.segments,'French'));
+  const calls = [];
+  t.mock.method(globalThis,'fetch', async (_url,o) => new Promise(resolve => {
+    calls.push({texts:JSON.parse(o.body).texts, signal:o.signal, finish: s => resolve(Response.json({translations:s}))});
+  }));
+  const lines = [line(1,'old'), line(2,'same')];
+  await render({segments:lines});
+  await render({segments:[...lines,line(3,'tail')]});
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].signal.aborted,false);
+  await act(async () => calls[0].finish(['old FR','same FR']));
+  await act(async () => calls[1].finish(['tail FR']));
+  await render({segments:[line(1,'new'),lines[1],line(3,'tail')]});
+  assert.deepEqual(seen.texts,['','same FR','tail FR']);
+  assert.deepEqual(calls[2].texts,['new']);
+  await act(async () => calls[2].finish(['new FR']));
+  assert.deepEqual(seen.texts,['new FR','same FR','tail FR']);
+});
+test('end-of-meeting summary uses the accepted corrected transcript and reassessed map together', async t => {
+  const {render,seen} = await setup(t, p => {
+    const processor = useMeetingProcessor(p.segments,false);
+    return useMeetingSummary(p.segments,processor.state,!processor.isProcessing && !processor.pendingCount,processor.context);
+  });
+  const summaries = [];
+  const root = {id:'main',parentId:null,label:'Launch',importance:5};
+  t.mock.method(globalThis,'fetch',async (url, options) => {
+    const body=JSON.parse(options.body);
+    if (url==='/api/process') {
+      const text=body.corrections?.[0]?.text ?? body.newSegments[0].text;
+      return Response.json({nodes:[{...root,summary:text}],edges:[],actionItems:[]});
+    }
+    summaries.push([body.segments[0].text,body.state.nodes[0].summary]);
+    return Response.json({overview:body.state.nodes[0].summary,keyPoints:[],nextTime:[]});
+  });
+  await render({segments:[line(1,'Launch Friday')]});
+  await render({segments:[line(1,'Postpone the launch')]});
+  assert.deepEqual(summaries,[['Launch Friday','Launch Friday'],['Postpone the launch','Postpone the launch']]);
+  assert.equal(seen.summary.data.overview,'Postpone the launch');
 });

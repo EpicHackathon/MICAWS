@@ -1,3 +1,5 @@
+import { newPassage, revisePassage, type LivePassage } from './shared/livePassage.js';
+import LiveCorrection from './components/LiveCorrection.js';
 import DescriptionPermission from './components/DescriptionPermission.js';
 import AccessibilityTools from './components/AccessibilityTools';
 import workletUrl from './audio/chunk-processor.ts?worker&url';
@@ -100,7 +102,12 @@ export function MeetingResults({ segments, isRecording, clearTranscript, onManua
  */
 export default function App() {
   // State for the live streaming session
-  const [segments, setSegments] = useState<TranscriptSegment[]>([]);
+  const [passages, setPassages] = useState<LivePassage[]>([]);
+  const segments = React.useMemo(() => passages.map(({time, speaker, text}) => ({time, speaker, text})), [passages]);
+  function appendSegments(lines: TranscriptSegment[]) {
+    const added = lines.map(newPassage);
+    setPassages(current => [...current, ...added]);
+  }
   const [sampleBatch, setSampleBatch] = useState(0);
   const [sourceLanguage, setSourceLanguage] = useState('auto');
   const [translationLanguage, setTranslationLanguage] = useState('');
@@ -116,11 +123,11 @@ export default function App() {
   }, [theme]);
   const microphone = useMicrophone((transcript, endSeconds) => {
     nextStart.current = Math.max(nextStart.current, endSeconds);
-    setSegments(current => [...current, ...transcript.map(segment => ({
+    appendSegments(transcript.map(segment => ({
       time: segment.start,
       speaker: segment.speaker,
       text: segment.text,
-    }))]);
+    })));
   }, { language: sourceLanguage, workletUrl });
   const isRecording = microphone.status === 'recording';
   const busy = microphone.status !== 'idle';
@@ -137,7 +144,7 @@ export default function App() {
     if (!window.confirm('Reset this meeting? This discards the transcript, attached materials, unsaved recording and pending audio. Download the recording first if you need it.')) return false;
     microphone.reset();
     nextStart.current = 0;
-    setSegments([]);
+    setPassages([]);
     setSampleBatch(0);
     return true;
   }
@@ -208,11 +215,13 @@ export default function App() {
         translations={translation.texts} translationLanguage={translationLanguage}
         recordingPlayer={<RecordingPlayer recording={microphone.recording} audioRef={microphone.audioRef}/>}
         transcriptTools={<>
+          <LiveCorrection passages={passages} apply={(id, revision, text) =>
+            setPassages(current => revisePassage(current, id, revision, text))}/>
           <label className="field-label">Translate transcript <select value={translationLanguage} onChange={event => setTranslationLanguage(event.target.value)}><option value="">Original only</option>{languages.map(language => <option key={language}>{language}</option>)}</select></label>
           {translation.busy && <p role="status" className="inline-status">Translating… Original text stays available.</p>}
           {translation.error && <p role="alert" className="inline-status">{translation.error} <button onClick={translation.retry}>Retry translation</button></p>}
         </>}
-        onManualSegment={segment => setSegments(current => [...current, { ...segment, time: nextStart.current }])}
+        onManualSegment={segment => appendSegments([{ ...segment, time: nextStart.current }])}
       >
         {({ isProcessing }) => (
           <>
@@ -220,7 +229,7 @@ export default function App() {
               disabled={busy || isProcessing || sampleBatch >= demoBatches.length}
               className="btn-ghost"
               onClick={() => {
-                setSegments(current => [...current, ...demoBatches[sampleBatch]]);
+                appendSegments(demoBatches[sampleBatch]);
                 setSampleBatch(current => current + 1);
               }}
             >

@@ -1,4 +1,5 @@
 import express, { type ErrorRequestHandler, type Request, type Response } from "express";
+import { createCorrectionHandler } from "../api/correction.js";
 import { createHandler } from "../api/process.js";
 import { createSummaryHandler } from "../api/summary.js";
 import { createTranslationHandler } from "../api/translate.js";
@@ -24,6 +25,7 @@ export function createLiveRouter(env: NodeJS.ProcessEnv, allowedOrigin?: string)
   const parseBody = express.raw({ type: () => true, limit: "8mb", inflate: false });
   const aiEnv = env.AI_PROVIDER === "mock" ? { ...env, MEETING_MOCK: "true" } : env;
   const handlers = {
+    "/api/correction": createCorrectionHandler(aiEnv),
     "/api/process": createHandler({ env: aiEnv }),
     "/api/summary": createSummaryHandler({ env: aiEnv }),
     "/api/translate": createTranslationHandler({ env: aiEnv }),

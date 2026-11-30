@@ -78,6 +78,9 @@ export const requestSchema = z.strictObject({
     time: z.number().nonnegative(), speaker: z.string().nullable(), text: z.string(),
   })),
   previousState: meetingSchema,
+  corrections: z.array(z.strictObject({
+    time: z.number().nonnegative(), speaker: z.string().nullable(), text: z.string(), previousText: z.string(), previousStillSpoken: z.boolean().optional(),
+  })).optional(),
   historicalContext: z.array(z.strictObject({
     time: z.number().nonnegative(), speaker: z.string().nullable(), text: z.string(),
   })).max(16).optional(),

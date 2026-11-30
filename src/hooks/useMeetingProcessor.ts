@@ -5,7 +5,7 @@ type TranscriptSegment = MeetingRequest['newSegments'][number];
 type ProcessorOptions = { paused?: boolean; materials?: NonNullable<MeetingRequest['materials']>; outputLanguage?: string };
 type InternalMeeting = {
   state: MeetingState; cursor: number; request: AbortController | null;
-  editableSummaries: Set<string>; editRevision: number; processedRevision: number; failures: number;
+  corrected: Map<number, string>; editableSummaries: Set<string>; editRevision: number; processedRevision: number; failures: number;
   retryTimer: ReturnType<typeof setTimeout> | null; locked: Set<string>;
   lastCallAt: number; lastReassessmentAt: number | null; limited: boolean;
   deletedNodes: Map<string, { id: string; label: string; summary: string }>;
@@ -27,7 +27,7 @@ export const processorTiming = {
 };
 // locked: ids of topics people edited by hand; sent with every update so the AI leaves them alone.
 const freshMeeting = (): InternalMeeting => ({
-  state: emptyMeetingState, cursor: 0, request: null, editableSummaries: new Set(), editRevision: 0, processedRevision: 0, failures: 0, retryTimer: null,
+  state: emptyMeetingState, cursor: 0, request: null, corrected: new Map(), editableSummaries: new Set(), editRevision: 0, processedRevision: 0, failures: 0, retryTimer: null,
   locked: new Set(), lastCallAt: 0, lastReassessmentAt: null, limited: false,
   deletedNodes: new Map(), deletedTaskIds: new Set(), lockedTaskIds: new Set(), dirty: false,
 });
@@ -94,9 +94,20 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
   const contextKey = JSON.stringify({ materials, outputLanguage });
   const previousContext = useRef(contextKey);
 
+  const previous = latest.current.segments;
+  const changedIndices: number[] = [];
+  if (previous !== segments) {
+    for (let i = 0; i < Math.min(previous.length, segments.length); i++) {
+      if (previous[i].text !== segments[i].text || previous[i].speaker !== segments[i].speaker) changedIndices.push(i);
+    }
+  }
   useLayoutEffect(() => {
+    const current = meeting.current;
+    for (const i of changedIndices) {
+      if (i < current.cursor && !current.corrected.has(i)) current.corrected.set(i, previous[i].text);
+    }
     latest.current = { segments, isRecording, paused, materials, outputLanguage };
-    if (previousContext.current !== contextKey) {
+    if (changedIndices.length || previousContext.current !== contextKey) {
       previousContext.current = contextKey;
       const current = meeting.current;
       current.request?.abort();
@@ -149,6 +160,9 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
           signal: controller.signal,
           editableSummaryIds: [...current.editableSummaries],
           lockedIds: [...current.locked],
+          ...(current.corrected.size && { corrections: [...current.corrected].map(([index, previousText]) => ({
+            previousText, previousStillSpoken: latest.current.segments.some(s => s.text === previousText), ...latest.current.segments[index],
+          })) }),
           historicalContext,
           reassessment,
           materials: latest.current.materials,
@@ -161,6 +175,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
       if (meeting.current !== current || current.request !== controller || controller.signal.aborted) return;
       if (inputRevision !== current.editRevision) return;
       current.processedRevision = inputRevision;
+      current.corrected.clear();
       current.cursor = end;
       current.state = next;
       current.dirty = false;
@@ -264,7 +279,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
   }, [invalidate]);
 
   // Transcript lines said but not yet on the map (shown while editing pauses updates).
-  const pendingCount = Math.max(0, segments.length - meeting.current.cursor) + (meeting.current.dirty ? 1 : 0);
+  const pendingCount = Math.max(0, segments.length - meeting.current.cursor) + (meeting.current.dirty || changedIndices.length ? 1 : 0);
 
   return { setSummaryEditable, editableSummaries: meeting.current.editableSummaries, editRevision: meeting.current.editRevision, processedRevision: meeting.current.processedRevision, state, isProcessing, error, processPending, reset, applyEdit, pendingCount,
     context: { materials, outputLanguage, deletedNodes: [...meeting.current.deletedNodes.values()], deletedTaskIds: [...meeting.current.deletedTaskIds], lockedTaskIds: [...meeting.current.lockedTaskIds] } };
