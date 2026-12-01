@@ -35,3 +35,30 @@ Three intended repairs succeeded and all three already-correct controls were pre
 ## Acceptance decision
 
 Automatic checking is opt-in. A person accepts each wording change. This sample is too small to justify unattended acceptance or a claim of reliable multilingual recognition. Next evaluate paired recordings and corrected outputs against independently reviewed references, including accents, overlap, proper names, negation, and dates. Measure harmful changes to already-correct passages separately from successful repairs. Record queue delay and provider latency under the shared budget. Further live evaluation requires a new authorization.
+
+## December 1 human speech evaluation
+
+Six public test recordings were transcribed locally with WhisperX base on CPU. Gemini reviewed only the recognized text, one clip per request, without audio, reference answers or neighboring passages. Each language contributed the first two eligible short clips with different reference IDs from the pinned archives. These are people reading passages, so this measures recognition and isolated wording suggestions on read speech. Dataset credit goes to the FLEURS authors. [Google FLEURS, pinned revision](https://huggingface.co/datasets/google/fleurs/tree/d7c758a6dceecd54a98cac43404d3d576e721f07) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+| Locale | WAV ID | Reference words | WhisperX word errors | Errors if suggestion accepted |
+|---|---|---:|---:|---:|
+| English (US) | 1003119935936341070 | 19 | 1 | 1 |
+| Spanish (Latin America) | 1008205615316519958 | 22 | 0 | 0 |
+| French (France) | 10043298898524273336 | 20 | 6 | 6 |
+| English (US) | 10052240106321793346 | 21 | 3 | 5 |
+| Spanish (Latin America) | 10084850086754329587 | 15 | 0 | 0 |
+| French (France) | 10138021779681596478 | 26 | 14 | 8 |
+
+Across 123 reference words, normalized word errors fell from 24 (19.5%) to 20 (16.3%). One French passage improved, one English passage worsened, and a second French suggestion changed wording without reducing the error count. Both already-correct passages stayed intact. This metric ignores case and punctuation and counts all word edits equally. Human review remains necessary.
+
+Each stage received its own burst of six jobs. WhisperX took 4.45–7.95 seconds per clip and the last clip waited 27.25 seconds before recognition began. The separate serial Gemini review took 0.55–2.58 seconds per request, with a maximum wait of 3.79 seconds. Six standard text requests to Gemini 3.5 Flash-Lite used 705 reported tokens. Expected cost was $0 on the user-confirmed free tier. Billing records were not inspected. These measurements exclude the browser and production queue. The ten-meeting, two-hour latency gate remains open. [Google pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+
+### Reproducing the measurement
+
+Run the following from the repository root in PowerShell. The first command uses the configured WhisperX environment, cached model and public dataset. The second makes up to six live provider requests and requires a fresh approved free-tier budget. The last scores existing output offline. Use new temporary filenames for each run.
+
+```powershell
+.\.venv-whisperx\Scripts\python.exe scripts/evaluate_human_audio.py --output "$env:TEMP/fleurs-asr.json"
+node --env-file=.env.local --import tsx scripts/evaluate_correction_text.ts --confirmed-free-tier --human-results "$env:TEMP/fleurs-asr.json" > "$env:TEMP/fleurs-review.jsonl"
+python scripts/evaluate_human_audio.py --score "$env:TEMP/fleurs-asr.json" "$env:TEMP/fleurs-review.jsonl"
+```

@@ -10,7 +10,7 @@ Queued by the user on November 25, 2026. These are planned changes, not implemen
 
 **November 30 automatic review checkpoint.** Both workspaces offer opt-in checks for recent unedited passages. Editors review proposals before acceptance. Saved meetings retain explicit review notices for protected nodes, tasks, and confirmed decisions whose cited passages changed. Still-supported highlights and decisions stay visible while the worker reassesses the meeting. Live maps continue to use whole-map reassessment because they have no dependable per-item transcript citations.
 
-**Resume here.** Evaluate human multilingual recordings and end-to-end correction quality under load before considering unattended acceptance. The [correction evaluation](CORRECTION_EVALUATION.md) records the separate local WhisperX audio run and the six-request Gemini text evaluation. Interface milestones such as undo/redo, search, navigation, and read aloud remain queued.
+**Resume here.** The [six-clip multilingual evaluation](CORRECTION_EVALUATION.md#december-1-human-speech-evaluation) found one harmful suggestion. Keep human acceptance. Next test noisy, overlapping meeting speech against independently reviewed references and measure the full correction workflow over ten simultaneous two-hour meetings. Undo/redo, search, navigation, and read aloud remain queued.
 
 ## First milestone handoff
 
