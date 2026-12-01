@@ -33,6 +33,7 @@ export default function TranscriptCorrection({ segment, original, review, disabl
       <label>
         {formatTime(segment.time)} · revision {segment.revision}
         <textarea
+          id={"passage-"+segment.id}
           value={text}
           onChange={(e) => setText(e.target.value)}
           disabled={disabled}
@@ -53,7 +54,7 @@ export default function TranscriptCorrection({ segment, original, review, disabl
         <button type="button" disabled={disabled || !!changed || segment.text === original.text}
           onClick={() => onSave({...segment, revision: segment.revision + 1, text: original.text})}>Restore wording</button>
       </details>}
-      {!disabled && !changed && text === segment.text && review?.(suggestion => onSave({
+      {!disabled && !changed && text === segment.text && speaker === (segment.speaker || "") && review?.(suggestion => onSave({
         ...segment, revision: segment.revision + 1, text: suggestion,
       }))}
       <small role="status">

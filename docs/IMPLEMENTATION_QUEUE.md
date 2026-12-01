@@ -8,9 +8,9 @@ Queued by the user on November 25, 2026. These are planned changes, not implemen
 
 **November 30 live workspace checkpoint.** Microphone, typed and sample passages have session-local IDs and revisions. Live review supports manual wording, contextual AI proposals, and restoring the original. Accepted revisions supersede in-flight map responses, send explicit replacements for processed passages, and retranslate affected lines. Ordinary appends queue behind an active translation batch.
 
-**Resume here.** Evaluate opt-in scheduling for automatic review and the evidence thresholds for safe acceptance. Verify protected-item conflict notices and targeted propagation using representative audio and the shared provider budget.
+**November 30 automatic review checkpoint.** Both workspaces offer opt-in checks for recent unedited passages. Editors review proposals before acceptance. Saved meetings retain explicit review notices for protected nodes, tasks, and confirmed decisions whose cited passages changed. Still-supported highlights and decisions stay visible while the worker reassesses the meeting. Live maps continue to use whole-map reassessment because they have no dependable per-item transcript citations.
 
-**Still pending.** Add automatic scheduling and criteria for automatic acceptance, explicit conflict flags beside protected items, and more targeted propagation. The saved workspace currently reassesses the meeting through its existing worker. Validate recognition quality, harmful false corrections, multilingual audio, and latency under the shared request budget before enabling unattended corrections. Recorded verification covers PostgreSQL, HTTP access and stale-response races, mocked AI transport, and simulated UI review. Real-provider quality and actual browser/audio evaluation remain open.
+**Resume here.** Evaluate human multilingual recordings and end-to-end correction quality under load before considering unattended acceptance. The [correction evaluation](CORRECTION_EVALUATION.md) records the separate local WhisperX audio run and the six-request Gemini text evaluation. Interface milestones such as undo/redo, search, navigation, and read aloud remain queued.
 
 ## First milestone handoff
 

@@ -62,6 +62,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     target: shortText,
     citations: z.array(citationSchema).max(10),
   }),
+  z.strictObject({ type: z.literal("acknowledgeCorrection"), target: shortText }),
   z.strictObject({ type: z.literal("finish") }),
   z.strictObject({ type: z.literal("reopen") }),
   z.strictObject({ type: z.literal("retry") }),
@@ -81,6 +82,7 @@ export type SavedMeeting = z.infer<typeof createMeetingSchema> & {
   segments: SavedSegment[];
   originalPassages?: SavedSegment[];
   lastCorrectionVersion?: number;
+  correctionReviews?: Record<string, string[]>;
   state: z.infer<typeof meetingSchema>;
   editableSummaryIds?: string[];
   lockedIds: string[];
@@ -190,6 +192,27 @@ export function applyCommand(current: SavedMeeting, raw: unknown) {
         next.segments.reduce((n, s) => n + s.text.length, 0) > 200000
       )
         fail(413, "Meeting transcript limit reached. Start a new meeting.");
+      if (corrected) {
+        const latest = new Map(next.segments.map(s => [s.id,s.revision]));
+        const protectedTargets = new Set([
+          ...next.lockedIds.map(id => "node:" + id), ...next.lockedTaskIds.map(id => "task:" + id),
+          ...next.lockedEvidenceTargets,
+        ]);
+        const flag = (target: string, refs: Citation[]) => {
+          const changed = refs.filter(c => latest.get(c.segmentId) !== c.revision);
+          if (!changed.length) return;
+          next.correctionReviews ??= {};
+          next.correctionReviews[target] = [...new Set([
+            ...(next.correctionReviews[target] ?? []), ...changed.map(c => c.segmentId),
+          ])];
+        };
+        for (const [target, refs] of Object.entries(next.evidence)) {
+          if (protectedTargets.has(target)) flag(target, refs);
+        }
+        for (const decision of next.decisions) {
+          if (decision.confirmed) flag("decision:" + decision.id, decision.citations);
+        }
+      }
       // Remove stale quotes immediately, even while a provider is unavailable.
       next.evidence = Object.fromEntries(
         Object.entries(next.evidence).map(([key, refs]) => [
@@ -199,9 +222,10 @@ export function applyCommand(current: SavedMeeting, raw: unknown) {
       );
       if (corrected) {
         next.lastCorrectionVersion = current.inputVersion + 1;
-        next.summary = [];
+        // Retain still-supported highlights while the worker reassesses the whole meeting.
+        next.summary = next.summary.filter(point => point.citations?.length && validCitations(point.citations,next.segments));
         next.decisions = next.decisions
-          .filter((d) => d.confirmed)
+          .filter((d) => d.confirmed || (d.citations?.length && validCitations(d.citations,next.segments)))
           .map((d) => ({
             ...d,
             citations: d.citations.filter((c) =>
@@ -251,6 +275,10 @@ export function applyCommand(current: SavedMeeting, raw: unknown) {
       next.deletedNodes.push(...nodes.deleted.map(({ id, label, summary }) => ({ id, label, summary })));
       next.deletedTaskIds.push(...tasks.deleted.map(({ id }) => id));
       next.state = command.state;
+      if (next.correctionReviews) {
+        for (const n of nodes.deleted) delete next.correctionReviews["node:"+n.id];
+        for (const t of tasks.deleted) delete next.correctionReviews["task:"+t.id];
+      }
       const targets = new Set([
         ...next.state.nodes.map((n) => `node:${n.id}`),
         ...next.state.actionItems.map((t) => `task:${t.id}`),
@@ -304,6 +332,10 @@ export function applyCommand(current: SavedMeeting, raw: unknown) {
       next.lockedEvidenceTargets = [
         ...new Set([...(next.lockedEvidenceTargets || []), command.target]),
       ];
+      break;
+    case "acknowledgeCorrection":
+      if (next.correctionReviews && Object.hasOwn(next.correctionReviews, command.target))
+        delete next.correctionReviews[command.target];
       break;
     case "finish":
       next.status = "finished";

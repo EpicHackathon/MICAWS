@@ -600,3 +600,22 @@ test("correction endpoint discards stale nearby evidence and accepts unrelated a
   assert.ok(result.contextKey.includes("line2"));
   assert.equal((await client.get(meeting.id)).revision, meeting.revision);
 });
+test("protected sources retain a review flag through reassessment until explicitly acknowledged", () => {
+  const source=segment();
+  let m=applyCommand(newMeeting(input()),command([source])).meeting;
+  const other=segment("other",1,"Unrelated discussion.",20);
+  m=applyCommand(m,command([other])).meeting;
+  m.summary=[{text:"Superseded",citations:[citation(source)]},{text:"Still supported",citations:[citation(other)]}];
+  m.lockedIds=["kept"];
+  m.lockedTaskIds=["task"];
+  m.evidence={"node:kept":[citation(source)],"task:task":[citation(source)],"node:generated":[citation(source)]};
+  m.decisions=[{id:"d",text:"Launch",kind:"decision",confirmed:true,supersedes:null,citations:[citation(source)]}];
+  m=applyCommand(m,command([{...source,revision:2,text:"Launch postponed."}])).meeting;
+  assert.deepEqual(m.correctionReviews,{"node:kept":["s1"],"task:task":["s1"],"decision:d":["s1"]});
+  assert.deepEqual(m.summary.map(p=>p.text),["Still supported"]);
+  assert.equal(m.decisions[0].text,"Launch");
+  assert.deepEqual(m.decisions[0].citations,[]);
+  const review=applyCommand(m,{type:"acknowledgeCorrection",target:"node:kept"});
+  assert.equal(review.reprocess,false);
+  assert.deepEqual(review.meeting.correctionReviews,{"task:task":["s1"],"decision:d":["s1"]});
+});

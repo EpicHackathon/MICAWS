@@ -15,7 +15,7 @@ export function createCorrectionHandler(env = process.env) {
       let output;
       if (env.AI_PROVIDER === "ollama") {
         output = await generateWithOllama({input, env, systemInstruction:correctionPrompt, schema:correctionSchema});
-      } else if (env.AI_PROVIDER === "gemini" && env.GEMINI_API_KEY?.trim()) {
+      } else if ((env.AI_PROVIDER === "gemini" || (!env.AI_PROVIDER && env.GEMINI_MODEL?.trim())) && env.GEMINI_API_KEY?.trim()) {
         output = (await fallback(model => generateGemini(input, env, model, correctionPrompt, correctionSchema))).text;
         if (output === undefined) return fail(429, "Gemini quota reached. Try again later.");
       } else return fail(503, "Configure a live provider to check wording.");

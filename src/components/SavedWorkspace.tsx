@@ -11,6 +11,8 @@ import { createMicawsClient } from "../../sdk/client.js";
 import { draftVault } from "../services/recoveryDraft.js";
 import MeetingView from "./MeetingView.tsx";
 import { correctionContextKey } from "../shared/savedMeeting.js";
+import {AutoReviewControls, ProposedWording} from "./AutoReviewControls.js";
+import {useAutomaticReview} from "../hooks/useAutomaticReview.js";
 import CorrectionReview from "./CorrectionReview.js";
 import TranscriptCorrection from "./TranscriptCorrection.tsx";
 import { formatTime } from "../shared/formatTime.js";
@@ -341,6 +343,28 @@ export default function SavedWorkspace() {
   const originalPassages = React.useMemo(() => new Map(meeting?.originalPassages?.map(s => [s.id, s])), [meeting?.originalPassages]);
   const awaitingCorrection = meeting && (meeting.lastCorrectionVersion ?? 0) > meeting.processedVersion;
   const locked = !editable || saving || !!draft;
+  const canReview = !!meeting && editable && meeting.status === "open" && !!config?.provider && config.provider !== "mock";
+  const autoReview = useAutomaticReview(meeting?.segments ?? [], canReview, meeting?.id ?? "", async (i,signal)=>{
+    const m=meeting!;
+    const p=m.segments[i];
+    const result=await client.suggestCorrection(m.id,p.id,p.revision,signal);
+    if(result.contextKey!==correctionContextKey(m.segments,i)) throw new Error("Nearby speech changed. Review the updated passage.");
+    return result;
+  });
+  function correctionNotice(target:string) {
+    const ids=meeting?.correctionReviews?.[target];
+    if (!ids?.length || !meeting) return null;
+    return <div className="correction-notice">
+      <p>A supporting passage changed. Review the protected wording.</p>
+      {ids.map(id=>{
+        const s=meeting.segments.find(p=>p.id===id);
+        return s && <button key={id} type="button" onClick={()=>selectCitation({
+          segmentId:id,revision:s.revision,
+        })}>Read passage at {formatTime(s.time)}</button>;
+      })}
+      {editable && <button type="button" disabled={locked} onClick={()=>send({type:"acknowledgeCorrection",target})}>Mark reviewed</button>}
+    </div>;
+  }
   const sameSeries = meetings.filter(
     (m) =>
       meeting &&
@@ -611,7 +635,14 @@ export default function SavedWorkspace() {
               <MeetingView
                 hideSummary
                 onSelectNode={(node) => {
-                  const c = meeting.evidence[`node:${node.id}`]?.[0];
+                  const target = "node:" + node.id;
+                  if (meeting.correctionReviews?.[target]?.length) {
+                    const details = document.getElementById("saved-map-evidence") as HTMLDetailsElement | null;
+                    if (details) details.open = true;
+                    document.getElementById("review-"+target)?.focus();
+                    return;
+                  }
+                  const c = meeting.evidence[target]?.[0];
                   if (c) selectCitation(c);
                   else {
                     setSource(null);
@@ -621,10 +652,10 @@ export default function SavedWorkspace() {
                   }
                 }}
                 taskEvidence={(task) => (
-                  <References
+                  <>{correctionNotice("task:"+task.id)}<References
                     citations={meeting.evidence[`task:${task.id}`]}
                     onSelect={selectCitation}
-                  />
+                  /></>
                 )}
                 state={meeting.state}
                 onEdit={
@@ -668,6 +699,7 @@ export default function SavedWorkspace() {
               <div className="saved-grid">
                 <section id="help-highlights" tabIndex={-1} className="saved-card">
                   <h2>Cited highlights</h2>
+                  {awaitingCorrection && <p role="status">Rechecking highlights against the corrected transcript.</p>}
                   {meeting.summary.length ? (
                     meeting.summary.map((p, i) => (
                       <article key={i}>
@@ -680,11 +712,10 @@ export default function SavedWorkspace() {
                     ))
                   ) : (
                     <p>
-                      Highlights appear after processing. Corrected transcripts
-                      clear old highlights immediately.
+                      Highlights appear after processing. Correcting a cited passage removes its old highlights until reassessment.
                     </p>
                   )}
-                  <details>
+                  <details id="saved-map-evidence">
                     <summary>Map and task evidence</summary>
                     {[
                       ...meeting.state.nodes.map((n) => ({
@@ -696,7 +727,8 @@ export default function SavedWorkspace() {
                         text: t.text,
                       })),
                     ].map((item) => (
-                      <article key={item.id}>
+                      <article id={"review-"+item.id} tabIndex={-1} key={item.id}>
+                        {correctionNotice(item.id)}
                         <strong>{item.text}</strong>
                         <References
                           citations={meeting.evidence[item.id]}
@@ -904,6 +936,7 @@ export default function SavedWorkspace() {
                 </section>
                 <section id="help-decisions" tabIndex={-1} className="saved-card">
                   <h2>Decisions and open questions</h2>
+                  {awaitingCorrection && <p>Decisions are being reassessed after a transcript correction.</p>}
                   {meeting.decisions.map((d) => (
                     <article key={d.id}>
                       <span className="saved-badge">
@@ -911,6 +944,7 @@ export default function SavedWorkspace() {
                         {d.confirmed ? "Human confirmed" : "AI suggestion"}
                       </span>
                       <p>{d.text}</p>
+                      {correctionNotice("decision:"+d.id)}
                       <References
                         citations={d.citations}
                         onSelect={selectCitation}
@@ -1073,7 +1107,12 @@ export default function SavedWorkspace() {
                     edits stay protected. Pending changes are encrypted on this
                     device until saved.
                   </p>
-                  <details>
+                  {canReview && <AutoReviewControls review={autoReview} open={()=>{
+                    const details=document.getElementById("saved-correction-list") as HTMLDetailsElement | null;
+                    if(details) details.open=true;
+                    document.getElementById("passage-"+autoReview.proposal?.id)?.focus();
+                  }}/>}
+                  <details id="saved-correction-list">
                     <summary>
                       Review and correct passages ({meeting.segments.length})
                     </summary>
@@ -1082,7 +1121,7 @@ export default function SavedWorkspace() {
                         key={`${meeting.id}-${s.id}-${s.revision}`}
                         segment={s}
                         original={originalPassages.get(s.id)}
-                        review={config?.provider && config.provider !== "mock" ? apply =>
+                        review={config?.provider && config.provider !== "mock" ? apply => autoReview.proposal?.id === s.id ? <ProposedWording review={autoReview} apply={apply}/> :
                           <CorrectionReview key={correctionContextKey(meeting.segments, index)}
                             request={async signal => {
                               const result = await client.suggestCorrection(meeting.id, s.id, s.revision, signal);

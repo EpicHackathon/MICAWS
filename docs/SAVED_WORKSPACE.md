@@ -130,7 +130,7 @@ Every endpoint except health/readiness/config requires `Authorization: Bearer ..
 | `GET, PUT /api/v1/meetings/:id/recording` | Private WAV download / upload (PUT requires If-Match) |
 | `GET /api/v1/meetings/:id/recovery-key` | Editor-only encrypted draft recovery key |
 
-Commands are `segments`, `edit` (complete valid map state), `descriptionPermission` (topic `id` and boolean `allow`), `metadata`, `decision`, `task`, `evidence`, `finish`, `reopen`, and `retry`. Exact schemas live in `src/shared/savedMeeting.ts`. SSE uses authenticated fetch instead of putting tokens in URLs. Reconnect fetches the authoritative meeting; the stream only announces revisions.
+Commands are `segments`, `edit` (complete valid map state), `descriptionPermission` (topic `id` and boolean `allow`), `acknowledgeCorrection` (target `node:ID`, `task:ID`, or `decision:ID`), `metadata`, `decision`, `task`, `evidence`, `finish`, `reopen`, and `retry`. Exact schemas live in `src/shared/savedMeeting.ts`. SSE uses authenticated fetch instead of putting tokens in URLs. Reconnect fetches the authoritative meeting; the stream only announces revisions.
 
 ## Operations and release checks
 
