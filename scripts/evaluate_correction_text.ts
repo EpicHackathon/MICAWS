@@ -21,7 +21,7 @@ const fixtures = humanInput < 0
       id:target, language, before:[before], target, after:[after], expected,
     }))
   : z.array(z.object({
-      locale:z.enum(["en_us","es_419","fr_fr"]), filename:z.string(), transcript:z.string().max(2000),
+      locale:z.enum(["en","en_us","es_419","fr_fr"]), filename:z.string(), transcript:z.string().max(2000),
       reference:z.string(),
     })).min(1).max(6).parse(JSON.parse(await readFile(process.argv[humanInput+1],"utf8")))
     .map(r => ({id:r.filename, language:r.locale, before:[], target:r.transcript, after:[], expected:r.reference}));

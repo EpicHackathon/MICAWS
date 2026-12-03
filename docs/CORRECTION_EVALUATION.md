@@ -62,3 +62,32 @@ Run the following from the repository root in PowerShell. The first command uses
 node --env-file=.env.local --import tsx scripts/evaluate_correction_text.ts --confirmed-free-tier --human-results "$env:TEMP/fleurs-asr.json" > "$env:TEMP/fleurs-review.jsonl"
 python scripts/evaluate_human_audio.py --score "$env:TEMP/fleurs-asr.json" "$env:TEMP/fleurs-review.jsonl"
 ```
+
+## December 3 overlapping meeting speech
+
+The local benchmark uses meeting ES2004a from the AMI Meeting Corpus and the manual v1.6.2 per-speaker word annotations. The first five minutes of the mixed-headset recording are divided into disjoint 12-second windows. Before recognition, the script selects the first two windows with no annotated word overlap and the two with the most overlap. Each candidate must contain at least 12 annotated words. Overlap is the time covered by annotated words from at least two distinct speakers. [AMI corpus and license](https://groups.inf.ed.ac.uk/ami/download/) · [Audio mirror, pinned revision](https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/tree/722d8891643e1e4dc62cfd0d198fa05a1646c3cc)
+
+To reproduce from the repository root in PowerShell, download the annotations and the first 10 MB of the WAV into temporary storage. Run with the configured WhisperX environment and cached base model.
+
+```powershell
+$annotations = Join-Path $env:TEMP 'ami-manual-1.6.2.zip'
+$audio = Join-Path $env:TEMP 'ES2004a.Mix-Headset.wav'
+curl.exe -fL 'https://groups.inf.ed.ac.uk/ami/AMICorpusAnnotations/ami_public_manual_1.6.2.zip' -o $annotations
+curl.exe -fL --range 0-9999999 'https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc/sdm/ES2004a.Mix-Headset.wav' -o $audio
+.\.venv-whisperx\Scripts\python.exe scripts/evaluate_meeting_overlap.py $annotations $audio
+```
+
+Word error counts use the same normalization as the FLEURS evaluation. A reference word belongs to the window containing its midpoint. Overlapping words are ordered by onset for scoring. Two intelligible simultaneous words can be transcribed in either order, so this metric can penalize a legitimate ordering. Natural recording noise was neither controlled nor independently rated. The recognition stage runs locally.
+
+| Start (seconds) | Overlap (seconds) | Reference words | Word errors |
+|---:|---:|---:|---:|
+| 12 | 0.00 | 29 | 9 |
+| 96 | 0.00 | 33 | 5 |
+| 24 | 1.72 | 26 | 10 |
+| 288 | 1.01 | 20 | 8 |
+
+WhisperX made 14 errors across 62 reference words (22.6%) in the two controls and 18 across 46 words (39.1%) in the two overlap windows. These four excerpts from one English meeting do not establish the effect of overlap across meetings or languages. Retain manual approval for wording changes.
+
+A separate paired review used four authorized Gemini 3.5 Flash-Lite free-tier requests, one per recognized excerpt. Only recognized text was sent. The model saw neither audio nor references nor neighboring passages. The repeat WhisperX run reproduced all four baseline scores. Gemini left both overlapping excerpts unchanged. It changed one control's wording without changing its error count. Total errors remained 32 across 108 words. The four calls used 448 reported tokens and took 2.00–4.79 seconds each. Expected cost on the user-confirmed free tier was $0. Billing records were not inspected.
+
+For a future authorized paired run, add `--output "$env:TEMP/ami-asr.json"` to the recognition command above. Then use that file as the input to the December 1 review and offline scoring commands, choosing a fresh review output filename. Measuring the effect of neighboring context, rated noise, and sustained ten-meeting load remains open.
