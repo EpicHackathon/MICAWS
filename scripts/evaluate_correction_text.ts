@@ -23,11 +23,13 @@ const fixtures = humanInput < 0
   : z.array(z.object({
       locale:z.enum(["en","en_us","es_419","fr_fr"]), filename:z.string(), transcript:z.string().max(2000),
       reference:z.string(),
+      before:z.array(z.string().max(2000)).max(2).default([]),
+      after:z.array(z.string().max(2000)).max(2).default([]),
     })).min(1).max(6).parse(JSON.parse(await readFile(process.argv[humanInput+1],"utf8")))
-    .map(r => ({id:r.filename, language:r.locale, before:[], target:r.transcript, after:[], expected:r.reference}));
+    .map(r => ({id:r.filename, language:r.locale, before:r.before, target:r.transcript, after:r.after, expected:r.reference}));
 
 // Admit all fixture jobs together to one review worker. Only ASR text goes into the request.
-// Clips are independent read passages, so adjacent clips cannot supply context for each other.
+// Independent read passages omit context. Meeting fixtures may include recognized neighboring windows.
 const queuedAt=performance.now();
 for (const {id,language,before,target,after,expected} of fixtures) {
   const queueMs=Math.round(performance.now()-queuedAt);

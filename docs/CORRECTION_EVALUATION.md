@@ -91,3 +91,11 @@ WhisperX made 14 errors across 62 reference words (22.6%) in the two controls an
 A separate paired review used four authorized Gemini 3.5 Flash-Lite free-tier requests, one per recognized excerpt. Only recognized text was sent. The model saw neither audio nor references nor neighboring passages. The repeat WhisperX run reproduced all four baseline scores. Gemini left both overlapping excerpts unchanged. It changed one control's wording without changing its error count. Total errors remained 32 across 108 words. The four calls used 448 reported tokens and took 2.00–4.79 seconds each. Expected cost on the user-confirmed free tier was $0. Billing records were not inspected.
 
 For a future authorized paired run, add `--output "$env:TEMP/ami-asr.json"` to the recognition command above. Then use that file as the input to the December 1 review and offline scoring commands, choosing a fresh review output filename. Measuring the effect of neighboring context, rated noise, and sustained ten-meeting load remains open.
+
+### Paired review with neighboring speech
+
+Use the same pinned AMI inputs and add `--with-context --output "$env:TEMP/ami-context.json"` to the local recognition command. The evaluator recognizes the immediately preceding and following 12 seconds of audio for each target, reusing recognition when windows coincide. The pinned 10 MB audio prefix includes the required final window at 300–312 seconds. References stay local for scoring. Independent read-speech files that omit neighboring text still run as isolated passages.
+
+Before spending provider quota, compare target IDs, reference texts, and recognized target texts with the saved isolated run. Use a fresh review filename and the same model and prompt for a paired comparison. Each four-target review costs up to four requests. Only the target and its recognized neighbors enter the request. A single completion per condition cannot separate the effect of context from model variability.
+
+Local preparation reproduced all four isolated target texts, references and scores exactly. Targets at 96 and 288 seconds had speech on both sides. The 12-second target had only following speech and the 24-second target had only preceding speech. Silent neighboring windows were omitted. The context-assisted Gemini scores are pending.

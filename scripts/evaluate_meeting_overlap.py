@@ -52,7 +52,10 @@ def main():
     parser.add_argument("annotations", type=Path)
     parser.add_argument("audio", type=Path, help="ES2004a.Mix-Headset.wav, first five minutes required")
     parser.add_argument("--output", type=Path, help="Optional local recognition/reference JSON for paired review")
+    parser.add_argument("--with-context", action="store_true", help="Include recognized adjacent 12-second windows in output")
     args = parser.parse_args()
+    if args.with_context and not args.output:
+        parser.error("--with-context requires --output")
     excerpts = windows(args.annotations)
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -60,7 +63,11 @@ def main():
     engine = Transcriber(model_name="base")
     results = []
     with tempfile.TemporaryDirectory() as directory, wave.open(str(args.audio)) as source:
-        for overlap, start, reference in excerpts:
+        recognized = {}
+
+        def recognize(start):
+            if start in recognized:
+                return recognized[start]
             path = Path(directory) / f"{start}.wav"
             rate = source.getframerate()
             source.setpos(rate * start)
@@ -71,11 +78,20 @@ def main():
                 target.setparams(source.getparams())
                 target.writeframes(data)
             segments = engine.transcribe_chunk(path, str(start), language="en")
+            recognized[start] = " ".join(segment["text"] for segment in segments)
+            return recognized[start]
+
+        for overlap, start, reference in excerpts:
             expected = tokens(reference)
-            transcript = " ".join(s["text"] for s in segments)
+            transcript = recognize(start)
             actual = tokens(transcript)
             results.append(dict(locale="en", filename=f"ES2004a-{start}", reference=reference,
                                 transcript=transcript, word_errors=distance(expected, actual)))
+            if args.with_context:
+                previous = recognize(start - 12) if start >= 12 else ""
+                following = recognize(start + 12)
+                results[-1]["before"] = [previous] if previous.strip() else []
+                results[-1]["after"] = [following] if following.strip() else []
             print(json.dumps(dict(start=start, overlap_seconds=overlap, words=len(expected),
                                   word_errors=distance(expected, actual))), flush=True)
 
