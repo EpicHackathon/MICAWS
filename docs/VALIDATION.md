@@ -63,3 +63,15 @@ Local JavaScript checks ran on **Node 24.16.0**. The project specifies **Node 22
 - Original local microphone capture and document extraction remain separate from the authenticated saved workspace. Partner transcript ingestion and optional aligned WAV upload are supported; automatic migration/upload of an existing browser-memory session is not.
 
 This is a tested integration milestone, **not a production certification**. No deployment, public release, or Git push was performed.
+
+## Saved-meeting load benchmark
+
+From the repository root with Node 22, installed dependencies, Docker running, and the `postgres:17-alpine` image available, run `node --import tsx scripts/evaluate_saved_load.ts`. It starts an isolated PostgreSQL database and a loopback API with two worker loops. It generates fresh credentials and synthetic meetings, uses the built-in mock provider, then stops its server and container. It requires no API key.
+
+The default replays 120 minutes of transcript timestamps at accelerated speed. Add `--real-time` to schedule one wave per minute over two hours. Ten meetings receive each wave together. Each gets one segment per minute and a revision to every tenth segment. The next wave waits for the current one to complete. A stalled wave can therefore delay subsequent input. The benchmark checks the saved segment count, current map text, and summary citation against the submitted segment ID, revision and exact text.
+
+The reported p95 measures elapsed time from submitting a command until an authenticated HTTP read sees its derived content. Reads are spaced at least 85 ms apart across clients. That observation delay is included in the result. An initial accelerated run without read pacing hit the production API limit of 1,200 requests per organization per minute. The benchmark leaves that limit enabled. The mock provider returns extractive map and summary updates. Browser rendering, translation, real-model inference, and correction suggestion latency require separate measurements.
+
+### December 3 accelerated result
+
+Ten meetings reached transcript minute 120 in 173 seconds on this Windows host with Node 22.23.5 and PostgreSQL 17 Alpine in Docker. All 1,200 appends and 120 accepted corrections reached the expected map text and cited summary revision. Append latency was 1.439 seconds at p95 (2.085 seconds maximum). Correction latency was 0.859 seconds at p95 (0.884 seconds maximum). The benchmark counted 3,286 API requests including startup probes. The database occupied 13,407,923 bytes at completion. A single PostgreSQL container sample near transcript minute 80 showed 67.98 MiB and 33.09% CPU. Peak and whole-deployment resource usage were unmeasured. External provider requests and cost were zero.
