@@ -113,7 +113,7 @@ The user reports a limit of **15 requests per minute** for their Gemini configur
 
 ## December 4 accessibility and mind map requests
 
-- [ ] **Increase Larger text across the workspace.** Raise the size above the current setting and apply it to all visible text, including map nodes, buttons, form fields, and help. Check wrapping and clipping at desktop and mobile widths.
+- [x] **Increase Larger text across the workspace.** Raise the size above the current setting and apply it to all visible text, including map nodes, buttons, form fields, and help. Check wrapping and clipping at desktop and mobile widths.
 - [ ] **Remove Simpler font.** Remove the option and its font override, including for browsers that previously saved the preference. Preserve the other reading preferences.
 - [ ] **Carry the empty map background into populated maps.** Use the “Give your ideas room to grow.” screen as the visual reference. Keep its background treatment when the first tree appears and check node and connector contrast.
 - [ ] **Drag a topic out to create a tree.** Dropping a topic on empty canvas should make it the root of a new tree and keep its descendants attached.

@@ -7,7 +7,7 @@
 .accessibility-options label { display: flex; align-items: center; gap: 8px; margin: 0; min-height: 36px; }
 .accessibility-options input { width: 18px; height: 18px; }
 .accessibility-tools p { color: var(--color-text-muted); font-size: .85rem; margin-top: 10px; max-width: 85ch; }
-html[data-a11y-largetext="true"] { font-size: 125%; }
+html[data-a11y-largetext="true"] { font-size: 150%; --intro-fluid-size: 4.5vw; --saved-fluid-size: 6vw; }
 html[data-a11y-simplefont="true"] body { --font-body: system-ui, sans-serif; --font-heading: system-ui, sans-serif; }
 html[data-a11y-contrast="true"] body { --color-bg: #fff; --color-bg-card: #fff; --color-bg-muted: #f0f0f0; --color-heading: #111; --color-text: #111; --color-text-muted: #333; --color-text-light: #444; --color-border: #555; --color-border-soft: #777; --color-primary: #124b36; --color-focus-ring: #124b36; }
 html[data-a11y-contrast="true"] :is(input, textarea, select) { color: #111; background: #fff; border-color: #555; }

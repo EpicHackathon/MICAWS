@@ -114,7 +114,7 @@ and protected edits. Provider request allowances are not dollar spending limits.
 
 ## Accessibility and reading
 
-Both workspaces provide **Accessibility & reading** near the top: larger text,
+Both workspaces provide **Accessibility & reading** near the top. Larger text increases workspace lettering by 50%, including map labels and controls. Other options include
 a simple font, stronger contrast, and reduced motion. Preferences are saved only
 in this browser; if storage is blocked, they still work for the current visit.
 Reset reading preferences does not reset your meeting. Device reduced-motion

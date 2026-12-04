@@ -292,7 +292,7 @@ body {
     background: transparent;
     padding: 6px 14px;
     border-radius: 8px;
-    font: 500 13px var(--font-body);
+    font: 500 0.8125rem var(--font-body);
     color: var(--color-text-muted);
     cursor: pointer;
     transition: background 0.2s ease, color 0.2s ease;
