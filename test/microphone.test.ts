@@ -113,6 +113,7 @@ test('failed audio remains queued; retry uses same ID and appends once', async t
 });
 
 test('failed transcription retries by itself, waiting longer each time', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (_, { body }) => {
     calls += 1;
@@ -125,10 +126,16 @@ test('failed transcription retries by itself, waiting longer each time', async t
   await tick();
   assert.equal(calls, 1);
   assert.match(errors.at(-1), /retrying automatically/);
-  await new Promise(resolve => setTimeout(resolve, 30));   // first retry after 20ms (fails again)
+  t.mock.timers.tick(19);
+  assert.equal(calls, 1);
+  t.mock.timers.tick(1);
+  await tick();
   assert.equal(calls, 2);
   assert.equal(transcripts.length, 0);
-  await new Promise(resolve => setTimeout(resolve, 60));   // second retry after 40ms (works)
+  t.mock.timers.tick(39);
+  assert.equal(calls, 2);
+  t.mock.timers.tick(1);
+  await tick();
   assert.equal(calls, 3);
   assert.equal(transcripts.length, 1);
   assert.equal(recorder.queue.length, 0);
@@ -136,6 +143,7 @@ test('failed transcription retries by itself, waiting longer each time', async t
 });
 
 test('reset stops a waiting automatic retry', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async () => {
     calls += 1;
@@ -145,7 +153,8 @@ test('reset stops a waiting automatic retry', async t => {
   recorder.receive(chunk());
   await tick();
   recorder.cancel();
-  await new Promise(resolve => setTimeout(resolve, 40));
+  t.mock.timers.tick(40);
+  await tick();
   assert.equal(calls, 1);
 });
 

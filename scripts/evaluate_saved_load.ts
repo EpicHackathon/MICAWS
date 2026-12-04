@@ -1,5 +1,6 @@
 /** Isolated PostgreSQL + mock-provider benchmark. Run with Node 22 and Docker. */
 import assert from "node:assert/strict";
+import { waitForLoadMinute } from "./loadTiming.js";
 import { randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -32,6 +33,7 @@ const container = docker(
   "127.0.0.1::5432",
   "postgres:17-alpine",
 );
+let benchmarkFailed = false;
 try {
   const dbPort = docker("port", container, "5432/tcp").split(":").at(-1);
   const listener = createServer().listen(0, "127.0.0.1");
@@ -125,9 +127,9 @@ try {
     const elapsed: number[] = [];
     const corrections: number[] = [];
     const start = performance.now();
+    const wallStart = Date.now();
     for (let round = 0; round < rounds; round++) {
-      if (paced)
-        await sleep(Math.max(0, start + round * 60000 - performance.now()));
+      if (paced) await waitForLoadMinute(wallStart, round, sleep);
       await Promise.all(
         saved.map(async (meeting, i) => {
           const id = `minute-${round}`;
@@ -184,8 +186,7 @@ try {
       if ((round + 1) % 20 === 0)
         console.error("Completed transcript minute", round + 1);
     }
-    if (paced)
-      await sleep(Math.max(0, start + rounds * 60000 - performance.now()));
+    if (paced) await waitForLoadMinute(wallStart, rounds, sleep);
     const stats = (samples: number[]) => ({
       count: samples.length,
       p95Ms: Math.round(
@@ -219,8 +220,16 @@ try {
     if (server.exitCode === null) server.kill();
     await closed;
   }
+} catch (error) {
+  benchmarkFailed = true;
+  throw error;
 } finally {
-  docker("stop", container);
+  try {
+    docker("stop", container);
+  } catch (cleanupError) {
+    console.error(`Check cleanup of benchmark container ${container}.`);
+    if (!benchmarkFailed) throw cleanupError;
+  }
   process.off("SIGINT", stop);
   process.off("SIGTERM", stop);
 }

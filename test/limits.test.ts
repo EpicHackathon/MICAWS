@@ -41,6 +41,8 @@ async function setup(t, probe = props => useMeetingProcessor(props.segments, pro
 
 test('Gemini limit (429): waits longer, says so, then catches up with nothing lost', async t => {
   const { render, seen } = await setup(t);
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  const advance = ms => act(async () => t.mock.timers.tick(ms));
   Object.assign(processorTiming, { retryDelays: [5], limitDelays: [500] });
   const mock = createHandler({ env: { MEETING_MOCK: 'true' } });
   const calls = [];
@@ -50,17 +52,17 @@ test('Gemini limit (429): waits longer, says so, then catches up with nothing lo
     return mock(new Request('http://localhost' + url, options));
   });
   await render({ segments: [line(0, 'We decided to launch next week')], isRecording: false });
-  await sleep(20);
+  await advance(20);
   assert.equal(calls.length, 1);
   assert.match(seen.error, /usage limit/);
   assert.equal(seen.state.nodes.length, 0);
-  await sleep(30);
+  await advance(30);
   assert.equal(calls.length, 1, 'does not retry early (a normal retry would have run after 5ms)');
   // a new line arriving doesn't jump the queue either
   await render({ segments: [line(0, 'We decided to launch next week'), line(3, 'Budget is fine')], isRecording: false });
-  await sleep(10);
+  await advance(10);
   assert.equal(calls.length, 1);
-  await sleep(500);
+  await advance(500);
   assert.equal(calls.length, 2);
   assert.equal(seen.error, null);
   assert.ok(seen.state.nodes.length > 0);
