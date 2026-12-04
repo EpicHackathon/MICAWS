@@ -80,3 +80,5 @@ Ten meetings reached transcript minute 120 in 173 seconds on this Windows host w
 ### Interrupted wall-clock trial
 
 The first timed trial recorded the 20-minute checkpoint. Resource samples then showed a gap of nearly eleven hours, and Docker timed out during cleanup. The benchmark container was subsequently confirmed absent. That run provides no two-hour latency result. The benchmark now checks elapsed wall time at every scheduled wave and preserves the original failure when cleanup also fails.
+
+The December 3–4 rerun used a temporary Windows system-awake request. Ten meetings completed 93 waves (930 appends and 90 corrections) before the guard rejected checkpoint 93 on the zero-based schedule. Windows recorded a Kernel-Power event 42 at 11:49 p.m. Eastern with reason “Button or Lid,” followed by a hibernation event. A system-awake request does not prevent that explicit sleep transition. The trial has no two-hour p95. For a valid rerun, keep the laptop open and avoid the sleep button for two hours, or use an always-on host. This benchmark requires no persistent power-policy changes.
