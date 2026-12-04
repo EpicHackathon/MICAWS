@@ -4,7 +4,7 @@ body { background-image: radial-gradient(ellipse at 15% 0%, var(--color-accent-s
 .app-container { max-width: 1440px; width: 100%; padding: 0 36px 56px; margin: 0 auto; }
 .app-header { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 0; margin: 0; border-bottom: 1px solid var(--color-border); text-align: left; }
 .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--color-heading); text-decoration: none; font-size: 1.25rem; font-weight: 750; letter-spacing: -.6px; }
-.brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--color-btn-primary); color: var(--color-btn-primary-text); font-size: 1.25rem; }
+.brand-mark { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex-shrink: 0; line-height: 1; border-radius: 12px; background: var(--color-btn-primary); color: var(--color-btn-primary-text); font-size: 1.25rem; }
 .brand-caption { margin-left: 8px; padding-left: 20px; border-left: 1px solid var(--color-border); font-size: 0.75rem; font-weight: 400; letter-spacing: 0; color: var(--color-text-muted); }
 .theme-switch { margin: 0; padding: 4px; background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: 10px; }
 .theme-switch button { border-radius: 7px; padding: 5px 10px; font-size: 0.75rem; }
@@ -33,7 +33,7 @@ button { font-family: inherit; font-size: 0.8125rem; border-radius: 8px; }
 .panel-heading select { min-height: 32px; padding: 5px 24px 5px 8px; }
 .meeting-map-area .mindmap-frame { box-shadow: none; border: 1px solid var(--color-border); border-radius: 12px; }
 .mindmap-empty { background-color: var(--color-bg); background-image: radial-gradient(var(--color-border) 1px, transparent 1px); background-size: 20px 20px; }
-.empty-map-symbol { display: grid; place-items: center; margin: 0 auto 18px; width: 64px; height: 64px; background: var(--color-bg-card); color: var(--color-btn-primary); border: 1px solid var(--color-border); border-radius: 20px; font-size: 2.375rem; }
+.empty-map-symbol { display: grid; place-items: center; margin: 0 auto 18px; width: 4rem; height: 4rem; line-height: 1; background: var(--color-bg-card); color: var(--color-btn-primary); border: 1px solid var(--color-border); border-radius: 20px; font-size: 2.375rem; }
 .mindmap-empty h3 { font-size: 1.1875rem; margin-bottom: 10px; letter-spacing: -.4px; }
 .mindmap-empty p { font-size: 0.8125rem; line-height: 1.8; margin: 0 auto; }
 .mindmap-empty .empty-hint { margin-top: 12px; font-size: 0.75rem; }
