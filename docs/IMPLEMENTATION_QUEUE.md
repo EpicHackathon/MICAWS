@@ -111,6 +111,18 @@ The user reports a limit of **15 requests per minute** for their Gemini configur
 - [ ] **Quota-aware recovery.** Honor provider retry timing, use bounded backoff with jitter, and route retries through the same budget. Surface daily/token/spending exhaustion separately from short-term request throttling; a minute-based limiter does not solve those limits. Never assume a different model provides a fresh independent quota, or silently switch providers.
 - [ ] **Rate-limit acceptance checks.** Use a fake clock to test bursts spanning minute boundaries, simultaneous features and workers, retries, canceled dispatched requests, restart recovery, superseded work, and provider throttling despite local headroom. Assert no more than 15 dispatches per rolling minute within the coordinated installation, no lost accepted work, and eventual processing after capacity returns. Measure end-to-end latency and cost under the shared budget separately from mocked tests; live calls require explicit authorization.
 
+## December 4 accessibility and mind map requests
+
+- [ ] **Increase Larger text across the workspace.** Raise the size above the current setting and apply it to all visible text, including map nodes, buttons, form fields, and help. Check wrapping and clipping at desktop and mobile widths.
+- [ ] **Remove Simpler font.** Remove the option and its font override, including for browsers that previously saved the preference. Preserve the other reading preferences.
+- [ ] **Carry the empty map background into populated maps.** Use the “Give your ideas room to grow.” screen as the visual reference. Keep its background treatment when the first tree appears and check node and connector contrast.
+- [ ] **Drag a topic out to create a tree.** Dropping a topic on empty canvas should make it the root of a new tree and keep its descendants attached.
+- [ ] **Show where a moved topic went.** When a subtopic moves to another tree while Big picture is off, show a visible confirmation naming the topic and its new parent. Provide a way to reveal it at its destination.
+- [ ] **Move whole trees outside editing mode.** Let users arrange trees on the canvas. Moving a tree should carry its branches together and preserve their relationships.
+- [ ] **Explain buttons on hover and keyboard focus.** Give buttons brief descriptions of what they do, especially where the label alone leaves the outcome unclear.
+- [ ] **Remove endpoint connection drawing.** Remove the gesture for drawing connections between node endpoints. Keep existing branches visible and retain a way to move a topic under another parent.
+- [ ] **Fit the fullscreen graph around its controls.** Reserve space for fullscreen buttons when fitting the map. Scale and position the graph so nodes and branches remain clear of those controls, including with Larger text enabled.
+
 ## Ongoing pitfall review
 
 Before proposing or implementing future changes, consider data loss, stale responses, cancellation/retry behavior, interactions with existing features, accessibility, and misleading status or provenance. Address relevant risks in the design and focused regression coverage. Recheck the final change against those risks, distinguish tested behavior from assumptions, and document remaining limitations. Do not expand into account-dependent work or silently implement other queued features.
