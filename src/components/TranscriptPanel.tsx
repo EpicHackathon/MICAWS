@@ -59,8 +59,8 @@ export default function TranscriptPanel({ segments = [], isRecording = false, on
         </span>
       </header>
       <div className="transcript-reading-controls" aria-label="Transcript reading controls">
-        <button type="button" onClick={() => setFollow(value => !value)}>{follow ? 'Pause following' : 'Follow latest'}</button>
-        <button type="button" aria-pressed={announce} onClick={() => setAnnounce(value => !value)}>Announce new lines</button>
+        <button aria-description="Toggle automatic scrolling as new transcript lines arrive." type="button" onClick={() => setFollow(value => !value)}>{follow ? 'Pause following' : 'Follow latest'}</button>
+        <button aria-description="Toggle screen reader announcements for incoming passages." type="button" aria-pressed={announce} onClick={() => setAnnounce(value => !value)}>Announce new lines</button>
       </div>
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
       <div aria-label="Transcript passages" role="region" className="transcript-scroll" ref={scroller} onScroll={handleScroll} tabIndex={0}>
@@ -69,7 +69,7 @@ export default function TranscriptPanel({ segments = [], isRecording = false, on
         ) : (
           segments.map((segment, index) => (
             <p key={index} className="transcript-line" dir="auto">
-              {onSeek ? <button type="button" className="transcript-time" aria-label={`Play recording at ${formatTime(segment.time)}`} onClick={() => onSeek(segment.time)}>{formatTime(segment.time)}</button>
+              {onSeek ? <button aria-description="Seek to this passage in the meeting recording." type="button" className="transcript-time" aria-label={`Play recording at ${formatTime(segment.time)}`} onClick={() => onSeek(segment.time)}>{formatTime(segment.time)}</button>
                 : <span className="transcript-time">{formatTime(segment.time)}</span>}{' '}
               {segment.speaker && <strong className="transcript-speaker">{segment.speaker}: </strong>}
               {segment.text}

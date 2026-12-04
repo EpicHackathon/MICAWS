@@ -20,15 +20,15 @@ export default function MeetingOutline({
       <label>Title <input name="label" defaultValue={node.label} required/></label>
       <label>Details <textarea name="summary" defaultValue={node.summary} required/></label>
       <label>Parent topic <select name="parent" defaultValue={node.parentId || ''}><option value="">Independent tree</option>{state.nodes.filter(item => item.id !== node.id).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-      <button type="submit">Save topic</button>
-      <button type="button" onClick={() => apply(current => addNode(current, node.id, { label: 'New topic', summary: 'Add details here.' }))}>Add child topic</button>
-      <button type="button" onClick={() => { if (window.confirm('Delete this topic and its descendants?')) apply(current => deleteNode(current, node.id)); }}>Delete topic</button>
+      <button aria-description="Apply the wording and parent selected for this topic." type="submit">Save topic</button>
+      <button aria-description="Create a topic one level beneath this one." type="button" onClick={() => apply(current => addNode(current, node.id, { label: 'New topic', summary: 'Add details here.' }))}>Add child topic</button>
+      <button aria-description="Remove this topic and its descendants after confirmation." type="button" onClick={() => { if (window.confirm('Delete this topic and its descendants?')) apply(current => deleteNode(current, node.id)); }}>Delete topic</button>
     </form></details>}
     {state.nodes.some(item => item.parentId === node.id) && branch(node.id)}
   </li>)}</ul>;
   return <details id="help-outline" tabIndex={-1} className="meeting-outline"><summary>Accessible outline and keyboard editing ({state.nodes.length} topics)</summary>
     {error && <p role="alert">{error}</p>}
-    {onEdit && <button type="button" onClick={() => apply(current => addNode(current, null, { label: 'New tree', summary: 'Add the subject of this tree.' }))}>Add independent tree</button>}
+    {onEdit && <button aria-description="Create a new root topic in the meeting." type="button" onClick={() => apply(current => addNode(current, null, { label: 'New tree', summary: 'Add the subject of this tree.' }))}>Add independent tree</button>}
     {branch(null)}
   </details>;
 }

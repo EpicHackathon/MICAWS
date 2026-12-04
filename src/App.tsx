@@ -67,7 +67,7 @@ export function MeetingResults({ segments, isRecording, clearTranscript, onManua
     <>
       <div id="help-session" tabIndex={-1} className="session-toolbar">
         <div className="session-progress" role="status">{children?.({ isProcessing }) || null}</div>
-        <button className="btn-ghost" onClick={resetMeeting}>Reset session</button>
+        <button aria-description="Clear the current live session and start again." className="btn-ghost" onClick={resetMeeting}>Reset session</button>
       </div>
 
       {error && <p role="alert" className="error-message">Error: {error}</p>}
@@ -163,10 +163,10 @@ export default function App() {
           )}
         </div>
         <div id="help-display" tabIndex={-1} className="theme-switch" role="group" aria-label="Color theme">
-          <button type="button" data-active={theme === 'neutral'} onClick={() => setTheme('neutral')}>Neutral</button>
-          <button type="button" data-active={theme === 'warm'} onClick={() => setTheme('warm')}>Warm</button>
-          <button type="button" data-active={theme === 'cool'} onClick={() => setTheme('cool')}>Cool</button>
-          <button type="button" data-active={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button>
+          <button aria-description="Use the neutral workspace colors." type="button" data-active={theme === 'neutral'} onClick={() => setTheme('neutral')}>Neutral</button>
+          <button aria-description="Use the warm workspace colors." type="button" data-active={theme === 'warm'} onClick={() => setTheme('warm')}>Warm</button>
+          <button aria-description="Use the cool workspace colors." type="button" data-active={theme === 'cool'} onClick={() => setTheme('cool')}>Cool</button>
+          <button aria-description="Use the dark workspace colors." type="button" data-active={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button>
         </div>
       </header>
       <WorkspaceHelp mode="local" />
@@ -191,10 +191,10 @@ export default function App() {
         <label>Speech language <select disabled={busy} value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}>
           {Object.entries({ auto: 'Detect automatically', en: 'English', es: 'Spanish', fr: 'French', de: 'German', pt: 'Portuguese', zh: 'Chinese', ja: 'Japanese', ko: 'Korean', hi: 'Hindi', ar: 'Arabic' }).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
         </select></label>
-        <button className="btn-primary" onClick={startRecording} disabled={busy}>
+        <button aria-description="Capture microphone audio for the live transcript." className="btn-primary" onClick={startRecording} disabled={busy}>
           <MicIcon />Start Recording
         </button>
-        <button className="btn-secondary" onClick={stopRecording} disabled={!isRecording}>
+        <button aria-description="Finish capture and process the remaining audio." className="btn-secondary" onClick={stopRecording} disabled={!isRecording}>
           <StopIcon />Stop & Process Stream
         </button>
       </div>
@@ -219,13 +219,13 @@ export default function App() {
             setPassages(current => revisePassage(current, id, revision, text))}/>
           <label className="field-label">Translate transcript <select value={translationLanguage} onChange={event => setTranslationLanguage(event.target.value)}><option value="">Original only</option>{languages.map(language => <option key={language}>{language}</option>)}</select></label>
           {translation.busy && <p role="status" className="inline-status">Translating… Original text stays available.</p>}
-          {translation.error && <p role="alert" className="inline-status">{translation.error} <button onClick={translation.retry}>Retry translation</button></p>}
+          {translation.error && <p role="alert" className="inline-status">{translation.error} <button aria-description="Try translating the pending passages again." onClick={translation.retry}>Retry translation</button></p>}
         </>}
         onManualSegment={segment => appendSegments([{ ...segment, time: nextStart.current }])}
       >
         {({ isProcessing }) => (
           <>
-            {devMode && <button
+            {devMode && <button aria-description="Append the next group of sample passages."
               disabled={busy || isProcessing || sampleBatch >= demoBatches.length}
               className="btn-ghost"
               onClick={() => {

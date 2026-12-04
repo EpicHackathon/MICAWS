@@ -92,7 +92,7 @@ export default function MeetingView({
     // data-topic-count: lets the tests see how many topics there are (no visible heading anymore)
     <section aria-label="Meeting results" data-topic-count={nodes.length}>
       {devMode && (
-        <button type="button" onClick={() => { onEditingChange?.(false); setShowSample(current => !current); }}>
+        <button aria-description="Switch between the sample map and the live meeting." type="button" onClick={() => { onEditingChange?.(false); setShowSample(current => !current); }}>
           {showSample ? 'Back to live meeting' : 'Load sample meeting'}
         </button>
       )}
@@ -106,7 +106,7 @@ export default function MeetingView({
                 </div>
             ) : (
                 <div className="mindmap-frame">
-                    <MindMap nodes={nodes} edges={edges} live={!showSample} onEdit={onEdit}
+                    <MindMap key={showSample ? "sample" : "meeting"} nodes={nodes} edges={edges} live={!showSample} onEdit={onEdit}
                       onSelectNode={onSelectNode
                         ? id => {
                             const node = nodes.find(n => n.id === id);
@@ -139,7 +139,7 @@ export default function MeetingView({
           className={'transcript-side' + (transcriptHidden ? ' collapsed' : '')}
           style={{ width: transcriptHidden ? undefined : transcriptWidth }}
         >
-          <button type="button" className="transcript-toggle" aria-expanded={!transcriptHidden} onClick={() => setTranscriptHidden(current => !current)}>
+          <button aria-description="Show or hide the transcript beside the map." type="button" className="transcript-toggle" aria-expanded={!transcriptHidden} onClick={() => setTranscriptHidden(current => !current)}>
             {transcriptHidden ? 'Show transcript' : 'Hide transcript'}
           </button>
           {!transcriptHidden && <div className="transcript-tools">{transcriptTools}</div>}
@@ -152,7 +152,7 @@ export default function MeetingView({
         {!showSample && !hideSummary && (
           <section aria-label="Meeting summary" id="help-summary" tabIndex={-1} className="meeting-summary" aria-live="polite">
             <h2>Meeting summary</h2>
-            {summary.status === 'idle' ? <p className="summary-status">The highlights will appear here when recording finishes and your map is up to date.</p> : <button type="button" onClick={onRegenerateSummary} disabled={isRecording || pendingCount > 0 || summary.status === 'loading'}>Regenerate summary</button>}
+            {summary.status === 'idle' ? <p className="summary-status">The highlights will appear here when recording finishes and your map is up to date.</p> : <button aria-description="Generate fresh highlights from the current meeting." type="button" onClick={onRegenerateSummary} disabled={isRecording || pendingCount > 0 || summary.status === 'loading'}>Regenerate summary</button>}
             {summary.status === 'loading' && !summary.data && <p className="summary-status">Writing the summary…</p>}
             {summary.status === 'loading' && summary.data && <p className="summary-status">Updating the summary…</p>}
             {summary.status === 'error' && (
@@ -178,8 +178,8 @@ export default function MeetingView({
           <h2>Meeting action items ({actionItems.length})</h2>
           {actionItems.length ? <ul className="action-items">{actionItems.map(item => <li key={item.id}>{item.text}{taskEvidence?.(item)}
             {onEdit && <details><summary>Edit task</summary><form key={item.text} onSubmit={event => { event.preventDefault(); const text = String(new FormData(event.currentTarget).get('task') ?? '').trim(); if (text) onEdit(current => ({ ...current, actionItems: current.actionItems.map(task => task.id === item.id ? { ...task, text } : task) })); }}>
-              <label>Task text <input name="task" defaultValue={item.text} required/></label><button type="submit">Save task</button>
-              <button type="button" onClick={() => onEdit(current => ({ ...current, actionItems: current.actionItems.filter(task => task.id !== item.id) }))}>Delete task</button>
+              <label>Task text <input name="task" defaultValue={item.text} required/></label><button aria-description="Apply the edited task wording." type="submit">Save task</button>
+              <button aria-description="Remove this task from the meeting." type="button" onClick={() => onEdit(current => ({ ...current, actionItems: current.actionItems.filter(task => task.id !== item.id) }))}>Delete task</button>
             </form></details>}
           </li>)}</ul>
             : <p className="action-items-empty">No action items yet.</p>}

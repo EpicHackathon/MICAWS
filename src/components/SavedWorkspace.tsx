@@ -23,7 +23,7 @@ function References({ citations = [], onSelect }: { citations?: Citation[]; onSe
     <span className="evidence-links">
       {citations.length ? (
         citations.map((c, i) => (
-          <button
+          <button aria-description="Open the transcript passage supporting this evidence."
             type="button"
             key={`${c.segmentId}-${i}`}
             title={c.quote}
@@ -358,11 +358,11 @@ export default function SavedWorkspace() {
       <p>A supporting passage changed. Review the protected wording.</p>
       {ids.map(id=>{
         const s=meeting.segments.find(p=>p.id===id);
-        return s && <button key={id} type="button" onClick={()=>selectCitation({
+        return s && <button aria-description="Read the source passage associated with this correction." key={id} type="button" onClick={()=>selectCitation({
           segmentId:id,revision:s.revision,
         })}>Read passage at {formatTime(s.time)}</button>;
       })}
-      {editable && <button type="button" disabled={locked} onClick={()=>send({type:"acknowledgeCorrection",target})}>Mark reviewed</button>}
+      {editable && <button aria-description="Acknowledge that you checked the revised source." type="button" disabled={locked} onClick={()=>send({type:"acknowledgeCorrection",target})}>Mark reviewed</button>}
     </div>;
   }
   const sameSeries = meetings.filter(
@@ -386,7 +386,7 @@ export default function SavedWorkspace() {
         <span className="saved-badge">Meeting library</span>
         <span role="status">{session ? connection : "Secure workspace"}</span>
         {session && (
-          <button
+          <button aria-description="Disconnect this browser from the saved workspace."
             onClick={() => {
               setToken("");
               setDraft(null);
@@ -412,7 +412,7 @@ export default function SavedWorkspace() {
             into the next meeting.
           </p>
           {config?.demo && (
-            <button
+            <button aria-description="Connect to the temporary sample workspace."
               onClick={() =>
                 run(async () => {
                   const r = await fetch("/api/v1/demo-session");
@@ -441,7 +441,7 @@ export default function SavedWorkspace() {
                 placeholder="Provided by your meeting company"
               />
             </label>
-            <button disabled={!config}>Connect</button>
+            <button aria-description="Open the saved workspace with your session token." disabled={!config}>Connect</button>
           </form>
           <p className="muted">
             Use a browser session token, never a service API key. Tokens are
@@ -457,7 +457,7 @@ export default function SavedWorkspace() {
                 <h1>Meeting library</h1>
                 <p>Saved to your organization. Select a meeting to continue.</p>
               </div>
-              <button
+              <button aria-description="Reload the list of meetings you can access."
                 onClick={() =>
                   run(async () => setMeetings(await client.list()))
                 }
@@ -491,12 +491,12 @@ export default function SavedWorkspace() {
                       placeholder="Optional, for related meetings"
                     />
                   </label>
-                  <button disabled={saving || !!draft}>New meeting</button>
+                  <button aria-description="Create a saved meeting with the entered details." disabled={saving || !!draft}>New meeting</button>
                 </form>
               )}
               <nav className="meeting-tiles" aria-label="Choose meeting">
                 {meetings.map((m) => (
-                  <button
+                  <button aria-description="Open this meeting and its saved content."
                     key={m.id}
                     disabled={saving || !!draft}
                     aria-current={meeting?.id === m.id ? "page" : undefined}
@@ -541,7 +541,7 @@ export default function SavedWorkspace() {
                   )}
                 </div>
                 <div className="saved-actions">
-                  <button
+                  <button aria-description="Toggle whether the meeting accepts new passages."
                     disabled={locked}
                     onClick={() =>
                       send({
@@ -553,13 +553,13 @@ export default function SavedWorkspace() {
                       ? "Finish meeting"
                       : "Reopen meeting"}
                   </button>
-                  <button
+                  <button aria-description="Queue another processing pass for this meeting."
                     disabled={locked}
                     onClick={() => send({ type: "retry" })}
                   >
                     Reprocess
                   </button>
-                  <button
+                  <button aria-description="Download the saved meeting as a JSON file."
                     onClick={() => {
                       const url = URL.createObjectURL(
                         new Blob([JSON.stringify(meeting, null, 2)], {
@@ -575,7 +575,7 @@ export default function SavedWorkspace() {
                   >
                     Export
                   </button>
-                  <button
+                  <button aria-description="Permanently remove this meeting and its recording after confirmation."
                     disabled={locked}
                     onClick={() => {
                       if (
@@ -609,13 +609,13 @@ export default function SavedWorkspace() {
                     <summary>View pending change</summary>
                     <pre>{JSON.stringify(draft.command, null, 2)}</pre>
                   </details>
-                  <button
+                  <button aria-description="Send the retained change to the server again."
                     disabled={saving}
                     onClick={() => send(draft.command, draft)}
                   >
                     Retry retained change
                   </button>
-                  <button
+                  <button aria-description="Discard the pending local change after confirmation."
                     disabled={saving}
                     onClick={() => {
                       if (
@@ -632,7 +632,7 @@ export default function SavedWorkspace() {
                   </button>
                 </aside>
               )}
-              <MeetingView
+              <MeetingView key={meeting.id}
                 hideSummary
                 onSelectNode={(node) => {
                   const target = "node:" + node.id;
@@ -792,8 +792,8 @@ export default function SavedWorkspace() {
                       />
                     </label>
                     <div className="saved-actions">
-                      <button>Search transcript</button>
-                      <button
+                      <button aria-description="Find passages matching your search text.">Search transcript</button>
+                      <button aria-description="Ask a question about this meeting using the configured AI provider."
                         type="button"
                         disabled={
                           asking || !query.trim() || config?.provider === "mock"
@@ -859,7 +859,7 @@ export default function SavedWorkspace() {
                       </p>
                       <blockquote>{source.text}</blockquote>
                       {recordingUrl && (
-                        <button
+                        <button aria-description="Open this source passage in the transcript."
                           onClick={() =>
                             selectCitation({
                               segmentId: source.id,
@@ -878,7 +878,7 @@ export default function SavedWorkspace() {
                     </p>
                   )}
                   {meeting.recording && !recordingUrl && (
-                    <button
+                    <button aria-description="Load the saved audio for playback."
                       onClick={() =>
                         run(async () => {
                           const id = meeting.id;
@@ -950,7 +950,7 @@ export default function SavedWorkspace() {
                         onSelect={selectCitation}
                       />
                       {!d.confirmed && (
-                        <button
+                        <button aria-description="Confirm this proposed decision."
                           disabled={locked}
                           onClick={() =>
                             send({
@@ -963,7 +963,7 @@ export default function SavedWorkspace() {
                         </button>
                       )}
                       {d.kind === "question" && d.confirmed && (
-                        <button
+                        <button aria-description="Toggle whether this decision is resolved."
                           disabled={locked}
                           onClick={() =>
                             send({
@@ -1062,7 +1062,7 @@ export default function SavedWorkspace() {
                           )}
                         </select>
                       </label>
-                      <button disabled={locked}>Save item</button>
+                      <button aria-description="Apply the changes entered for this item." disabled={locked}>Save item</button>
                     </form>
                   )}
                 </section>
@@ -1178,7 +1178,7 @@ export default function SavedWorkspace() {
                         Speaker
                         <input name="speaker" maxLength={160} />
                       </label>
-                      <button disabled={locked || meeting.status !== "open"}>
+                      <button aria-description="Append the entered passage to the saved transcript." disabled={locked || meeting.status !== "open"}>
                         Save passage
                       </button>
                     </div>
@@ -1196,7 +1196,7 @@ export default function SavedWorkspace() {
                   <p>Set a series or project below to connect meetings.</p>
                 ) : (
                   <>
-                    <button
+                    <button aria-description="Reload meetings in this series."
                       onClick={() =>
                         run(async () => setMeetings(await client.list()))
                       }
@@ -1205,7 +1205,7 @@ export default function SavedWorkspace() {
                     </button>
                     {sameSeries.map((m) => (
                       <article key={m.id}>
-                        <button
+                        <button aria-description="Open the selected meeting from this series."
                           disabled={saving || !!draft}
                           onClick={() => open(m.id)}
                         >
@@ -1288,7 +1288,7 @@ export default function SavedWorkspace() {
                         maxLength={60}
                       />
                     </label>
-                    <button disabled={locked}>Save settings</button>
+                    <button aria-description="Apply the selected meeting settings." disabled={locked}>Save settings</button>
                   </form>
                 </details>
               )}

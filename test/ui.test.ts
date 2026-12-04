@@ -7,7 +7,7 @@ import { createHandler } from '../api/process.js';
 import { createSummaryHandler } from '../api/summary.js';
 
 test('typed input, details navigation, view toggle and reset work through the app', async t => {
-  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/?dev' });   // ?dev shows the test-text box
+  const dom = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true, url: 'http://localhost/?dev' });   // ?dev shows the test-text box
   const originals = new Map();
   function expose(key, value) {
     originals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));

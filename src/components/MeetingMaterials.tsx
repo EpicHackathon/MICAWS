@@ -76,15 +76,15 @@ export default function MeetingMaterials({ materials = [], onChange }: Props) {
       Images, charts and slide speaker notes are not read.</p></details>
     <input ref={input} type="file" accept=".pdf,.pptx,.txt" aria-label="Choose supporting material"
       aria-describedby={descriptionId} onChange={selectFile} hidden />
-    <button type="button" onClick={() => choose()} disabled={busy || materials.length >= 3}>Add material</button>
-    {busy && <button type="button" onClick={cancel}>Cancel import</button>}
+    <button aria-description="Choose a supporting document for meeting context." type="button" onClick={() => choose()} disabled={busy || materials.length >= 3}>Add material</button>
+    {busy && <button aria-description="Stop reading the selected document." type="button" onClick={cancel}>Cancel import</button>}
     <p role="status" aria-live="polite">{status}</p>
     {error && <p role="alert">{error}</p>}
     {warning && <p role="status">{warning}</p>}
     <ul>{materials.map(material => <li key={material.id}>
       <strong>{material.name}</strong> — {material.pages.length} readable page(s) or slide(s)
-      {' '}<button type="button" onClick={() => choose(material.id)} disabled={busy} aria-label={`Replace ${material.name}`}>Replace</button>
-      {' '}<button type="button" onClick={() => { cancel(); onChange(materials.filter(item => item.id !== material.id)); setStatus(`${material.name} removed from context.`); }}
+      {' '}<button aria-description="Choose a new file for this material." type="button" onClick={() => choose(material.id)} disabled={busy} aria-label={`Replace ${material.name}`}>Replace</button>
+      {' '}<button aria-description="Remove this document from meeting context." type="button" onClick={() => { cancel(); onChange(materials.filter(item => item.id !== material.id)); setStatus(`${material.name} removed from context.`); }}
         aria-label={`Remove ${material.name}`}>Remove</button>
       <details><summary>Review extracted text from {material.name}</summary>
         {material.pages.map(page => <section key={page.page}><h3>Page / slide {page.page}</h3><p>{page.text}</p></section>)}

@@ -28,10 +28,10 @@ export default function CorrectionReview({ request, apply }: {
     }
   }
   return <div>
-    {!proposal && <button type="button" disabled={busy} onClick={check}>Check wording with AI</button>}
+    {!proposal && <button aria-description="Ask the configured AI provider to review this passage in context." type="button" disabled={busy} onClick={check}>Check wording with AI</button>}
     <small role="status">{busy ? "Checking nearby speech…" : message}</small>
     {proposal && <><p>{proposal}</p>
-      <button type="button" onClick={() => apply(proposal)}>Use suggestion</button>
-      <button type="button" onClick={() => {setProposal(null); setMessage("");}}>Keep wording</button></>}
+      <button aria-description="Apply the proposed wording to this passage." type="button" onClick={() => apply(proposal)}>Use suggestion</button>
+      <button aria-description="Dismiss the proposed edit." type="button" onClick={() => {setProposal(null); setMessage("");}}>Keep wording</button></>}
   </div>;
 }

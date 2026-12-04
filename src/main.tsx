@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import ButtonHint from './components/ButtonHint';
 import SavedWorkspace from './components/SavedWorkspace.tsx';
 import './styles.css';
 import './workspace.css';
@@ -12,7 +13,8 @@ if (!root) {
 }
 
 createRoot(root).render(
-  window.location.pathname === '/workspace'
-    ? <SavedWorkspace />
-    : <App />
+  <>
+    <ButtonHint />
+    {window.location.pathname === '/workspace' ? <SavedWorkspace /> : <App />}
+  </>
 );

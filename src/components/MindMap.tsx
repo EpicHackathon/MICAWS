@@ -1,7 +1,7 @@
 import { prefersReducedMotion } from '../shared/accessibility';
 import { Position as FlowPosition } from '@xyflow/react';
 import type { MeetingNode, MeetingEdge, MeetingState } from '../shared/meetingSchema';
-import type { Node, NodeChange, Connection } from '@xyflow/react';
+import type { Node, NodeChange, ReactFlowInstance } from '@xyflow/react';
 
 type MapStyle = 'tree' | 'linear' | 'bubble';
 const layoutDescriptions = {
@@ -17,10 +17,10 @@ type EditHandler = (edit: Edit) => void;
 
 import { arrangeForest } from '../shared/forestLayout.js';
 import React, { useState, useEffect, useRef } from 'react';
-import { ReactFlow, Controls, Panel, useReactFlow } from '@xyflow/react';
+import { ReactFlow, useReactFlow, useStore } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './mindmap.css';
-import { moveNode, editNode, deleteNode, subtreeIds, moveOut, addNode } from '../shared/mapEdits.js';
+import { moveNode, editNode, deleteNode, subtreeIds, addNode } from '../shared/mapEdits.js';
 
 // Box sizes, matching mindmap.css. (Zoomed-in main point is 280 wide.)
 const BOX_WIDTH = { main: 240, point: 170, detail: 196 };
@@ -202,12 +202,13 @@ function layout(
 // so boxes never end up off-screen. Lives inside <ReactFlow> so it can use useReactFlow.
 function AutoFit({ shape }: { shape: string }) {
   const { fitView } = useReactFlow();
-  const first = useRef(true);
+  const width = useStore(state => state.width);
+  const height = useStore(state => state.height);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }   // the first fit is done by `fitView`
+    if (!width || !height) return;
     const frame = requestAnimationFrame(() => fitView({ maxZoom: 1, duration: prefersReducedMotion() ? 0 : 300 }));
     return () => cancelAnimationFrame(frame);
-  }, [shape, fitView]);
+  }, [shape, width, height, fitView]);
   return null;
 }
 
@@ -233,7 +234,7 @@ export default function MindMap({
   // showAll = full detail view: every level at once
   const [showAll, setShowAll] = useState(false);
 
-  // EDIT MODE: drag boxes onto other boxes, connect dots, rename, delete.
+  // Edit mode changes the hierarchy. Outside it, dragging a root only changes its position.
   const [editMode, setEditMode] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);      // box open in the edit panel
   const [draft, setDraft] = useState({ label: '', summary: '' });
@@ -244,6 +245,18 @@ export default function MindMap({
   const [measured, setMeasured] = useState<Record<string, Size>>({});            // id -> size React Flow measured
   const [editNotice, setEditNotice] = useState<string | null>(null);     // "Moved X inside Y" messages
   const [newTitle, setNewTitle] = useState('');            // "Add a topic inside" box
+  const [offsets, setOffsets] = useState<Record<string, Position>>({});
+  const [lastMove, setLastMove] = useState<{id: string; parent: string | null} | null>(null);
+  const moveConfirmed = !lastMove || allNodes.some(n => n.id === lastMove.id && n.parentId === lastMove.parent);
+  const [destination, setDestination] = useState<string | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const flow = useRef<ReactFlowInstance<Node> | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const sync = () => setFullscreen(document.fullscreenElement === frame.current);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
   const dragStart = useRef<Position | null>(null);                          // where a dragged box started
 
   // Tell the app when we're editing, so it pauses AI map updates (recording keeps going).
@@ -256,8 +269,11 @@ export default function MindMap({
 
   // Run an edit (a function from src/shared/mapEdits.js). Shows a message if it's refused.
   function tryEdit(edit: Edit) {
+    if (!onEdit) return false;
+    setLastMove(null);
+    setDestination(null);
     try {
-      onEdit?.(edit);
+      onEdit(edit);
       setEditMessage(null);
       setEditNotice(null);
       return true;
@@ -351,7 +367,15 @@ export default function MindMap({
   const visibleRoots = top ? nodes.filter(node => node.id === top) : roots;
   // Show all + Tree uses the narrow "outline" layout (details stack downward under each point).
   const compact = mapStyle === 'tree' && fullView;
-  const positions = arrangeForest(visibleRoots.map(root => layout(mapStyle, root, kidsOf, size, compact)), size);
+  const trees = visibleRoots.map(root => layout(mapStyle, root, kidsOf, size, compact));
+  const positions = arrangeForest(trees, size);
+  if (!focusId) trees.forEach((tree, index) => {
+    const offset = offsets[visibleRoots[index].id];
+    if (offset) for (const id of tree.keys()) {
+      const point = positions.get(id)!;
+      positions.set(id, { x: point.x + offset.x, y: point.y + offset.y });
+    }
+  });
 
   const sides = LINE_SIDES[mapStyle];
   // Which sides the lines attach to. Outline tree: main idea -> points from the top,
@@ -367,14 +391,8 @@ export default function MindMap({
   function findDropTarget(dragId: string, x: number, y: number) {
     const { width, height } = size.get(dragId) ?? { width: 0, height: 0 };
     const cx = x + width / 2, cy = y + height / 2;
-    const ownBranch = new Set([dragId]);
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (const n of allNodes) if (n.parentId && ownBranch.has(n.parentId) && !ownBranch.has(n.id)) { ownBranch.add(n.id); grew = true; }
-    }
     for (const n of nodes) {
-      if (ownBranch.has(n.id)) continue;
+      if (n.id === dragId) continue;
       const p = positions.get(n.id), s = size.get(n.id);
       if (!s) continue;
       if (p && cx >= p.x && cx <= p.x + s.width && cy >= p.y && cy <= p.y + s.height) return n.id;
@@ -399,7 +417,16 @@ export default function MindMap({
         return next;
       });
     }
-    if (!editMode) return;
+    if (!editMode) {
+      for (const change of changes) {
+        if (change.type !== 'position' || !change.position || !rootIds.has(change.id)) continue;
+        const base = positions.get(change.id)!;
+        const old = offsets[change.id] ?? { x: 0, y: 0 };
+        const offset = { x: old.x + change.position.x - base.x, y: old.y + change.position.y - base.y };
+        setOffsets(current => ({ ...current, [change.id]: offset }));
+      }
+      return;
+    }
     for (const change of changes) {
       if (change.type === 'position' && change.dragging && change.position) {
         setDragPos({ id: change.id, ...change.position });
@@ -409,12 +436,20 @@ export default function MindMap({
   }
 
   // Move a box inside another and say where it went (it may now be hidden inside that box).
-  function moveInto(id: string, newParentId: string) {
+  function moveInto(id: string, newParentId: string | null) {
     const moved = allNodes.find(n => n.id === id);
     const parent = allNodes.find(n => n.id === newParentId);
-    if (!moved || !parent || moved.parentId === newParentId) return;
+    if (!moved || moved.parentId === newParentId) return;
     if (tryEdit(state => moveNode(state, id, newParentId))) {
-      const hidden = !fullView && newParentId !== top;
+      setLastMove({id, parent: newParentId});
+      setEditingId(null);
+      if (!parent) {
+        setFocusId(null);
+        setEditNotice(`“${moved.label}” is now an independent tree.`);
+        return;
+      }
+      const hidden = !fullView && (top ? newParentId !== top : !rootIds.has(parent.id));
+      if (hidden) setDestination(parent.id);
       setEditNotice(`Moved “${moved.label}” inside “${parent.label}”.` + (hidden ? ` Open “${parent.label}” to see it.` : ''));
     }
   }
@@ -425,28 +460,16 @@ export default function MindMap({
 
   function handleNodeDragStop(event: MouseEvent | TouchEvent, node: Node) {
     const start = dragStart.current;
-    const end = dragPos?.id === node.id ? dragPos : null;
-    const movedFar = start && end && Math.hypot(end.x - start.x, end.y - start.y) > 80;
-    if (dropTargetId) {
-      moveInto(node.id, dropTargetId);            // dropped ON a box: goes inside it
-    } else if (movedFar) {
-      // dropped on EMPTY space: moves OUT one level (becomes a sibling of its parent)
-      const moved = allNodes.find(n => n.id === node.id);
-      const oldParent = allNodes.find(n => n.id === moved?.parentId);
-      const newParent = allNodes.find(n => n.id === oldParent?.parentId);
-      if (moved && oldParent && newParent && tryEdit(state => moveOut(state, node.id))) {
-        setEditNotice(`Moved “${moved.label}” out of “${oldParent.label}”.`);
-        if (focusId === oldParent.id) setFocusId(newParent.parentId === null ? null : newParent.id);
-      }
+    const pointer = 'changedTouches' in event ? event.changedTouches[0] : event;
+    const canvas = frame.current?.querySelector('.map-canvas')?.getBoundingClientRect();
+    const inside = canvas && pointer && pointer.clientX >= canvas.left && pointer.clientX <= canvas.right
+      && pointer.clientY >= canvas.top && pointer.clientY <= canvas.bottom;
+    if (editMode && inside && start && Math.hypot(node.position.x - start.x, node.position.y - start.y) > 5) {
+      moveInto(node.id, findDropTarget(node.id, node.position.x, node.position.y));
     }
     dragStart.current = null;
     setDragPos(null);
     setDropTargetId(null);
-  }
-
-  // Connect the dots: drag from box A's dot to box B's dot -> B goes inside A.
-  function handleConnect({ source, target }: Connection) {
-    if (source && target) moveInto(target, source);
   }
 
   function openEditor(node: MeetingNode) {
@@ -500,7 +523,7 @@ export default function MindMap({
       className: `shape-${level}${isFocus ? ' is-focus' : ''}${hasUnread ? ' has-unread' : ''}${clickable && level === 'detail' ? ' has-kids' : ''}`
         + `${node.id === dropTargetId ? ' drop-target' : ''}${editMode && node.id === editingId ? ' edit-selected' : ''}`,   // <- picks the shape
       selected: node.id === selectedNodeId,                         // Micah: highlight the box shown in the details panel
-      draggable: editMode,                      // the main idea stays put
+      draggable: editMode || (!focusId && rootIds.has(node.id)),
       ariaLabel: node.label + (hasUnread ? ', has new updates' : '') + ', importance ' + node.importance + ' out of 5.'
         + (editMode ? ' Edit mode: select to rename or delete.' : ' Select to open.'),
       sourcePosition: lineSides.source as FlowPosition,
@@ -567,37 +590,95 @@ export default function MindMap({
   return (
     <div
       className={`mindmap mindmap-${mapStyle}${compact ? ' mindmap-outline' : ''}${editMode ? ' editing' : ''}`}
+      ref={frame}
       /* size, border and colors come from mindmap.css (theme-aware) */
     >
-      <ReactFlow
-        key={mapStyle + '|' + (fullView ? 'all|' : '') + nodes.map(node => node.id).join('|')}
-        nodes={flowNodes}
-        edges={edges}
-        nodesDraggable={editMode}
-        nodesConnectable={editMode}
-        edgesReconnectable={false}
-        deleteKeyCode={null}
-        fitView
-        fitViewOptions={{ maxZoom: 1 }}
-        minZoom={0.1}
-        defaultEdgeOptions={{ type: sides.edgeType }}
-        onNodesChange={handleNodesChange}
-        onNodeDragStart={handleNodeDragStart}
-        onNodeDragStop={handleNodeDragStop}
-        onConnect={handleConnect}
-        onNodeClick={handleNodeClick}
-        onPaneClick={handlePaneClick}
-      >
-        <AutoFit shape={mapStyle + '|' + (fullView ? 'all' : top) + '|' + allNodes.map(n => n.id + ':' + n.parentId).join(',')
-          + '|' + nodes.map(n => Math.round(measured[n.id]?.height ?? 0)).join(',')} />
+      {focusId && (
+        <div className="map-breadcrumb">
+          <button type="button" aria-description="Return to the parent branch." onClick={goUp}>← Back</button>
+          <span className="path" title={path.join(' › ')}>{path.join(' › ')}</span>
+        </div>
+      )}
+      <div className="map-controls">
+        <button type="button" aria-description="Resize the graph to fit the available canvas." onClick={() => flow.current?.fitView({ maxZoom: 1 })}>Fit map</button>
+        <button type="button" aria-label="Zoom out" aria-description="Make the graph smaller." onClick={() => flow.current?.zoomOut()}>−</button>
+        <button type="button" aria-label="Zoom in" aria-description="Make the graph larger." onClick={() => flow.current?.zoomIn()}>+</button>
+        {document.fullscreenEnabled && <button type="button" aria-description="Toggle a full-screen view of this map." aria-pressed={fullscreen} onClick={async () => {
+          try {
+            if (fullscreen) await document.exitFullscreen();
+            else await frame.current?.requestFullscreen();
+          } catch { setEditMessage('Fullscreen is unavailable in this browser.'); }
+        }}>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</button>}
+        {onEdit && <button type="button" className="show-all-toggle" aria-description="Create a separate tree with a new root topic." onClick={() => {
+          const label = window.prompt('Name the new tree');
+          if (label?.trim()) tryEdit(state => addNode(state, null, { label }));
+        }}>New tree</button>}
+        {onEdit && (
+          <button
+            type="button"
+            className="show-all-toggle"
+            aria-description={editMode ? 'Return to exploring the map.' : 'Select topics to edit their wording or move them.'}
+            aria-pressed={editMode}
+            onClick={toggleEditMode}
+          >
+            {editMode ? 'Done editing' : 'Edit'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="show-all-toggle"
+          aria-description={fullView ? 'Return to the overview of roots and main topics.' : 'Expand every branch to show all topics and details.'}
+          aria-pressed={fullView}
+          onClick={toggleShowAll}
+        >
+          {fullView ? 'Big picture' : 'Show all'}
+        </button>
+        <div className="style-switch" role="group" aria-label="Map style">
+          {(['tree', 'linear', 'bubble'] as const).map(name => (
+            <button
+              key={name}
+              type="button"
+              aria-description={layoutDescriptions[name]}
+              aria-pressed={mapStyle === name}
+              onClick={() => setMapStyle(name)}
+            >
+              {name[0].toUpperCase() + name.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!editMode && editMessage && <div role="alert">{editMessage}</div>}
+      <div className="map-canvas">
+        <ReactFlow<Node>
+          key={mapStyle + '|' + (fullView ? 'all|' : '') + nodes.map(node => node.id).join('|')}
+          nodes={flowNodes}
+          edges={edges}
+          nodesDraggable
+          nodesConnectable={false}
+          edgesReconnectable={false}
+          deleteKeyCode={null}
+          fitView
+          fitViewOptions={{ maxZoom: 1 }}
+          minZoom={0.1}
+          defaultEdgeOptions={{ type: sides.edgeType }}
+          onNodesChange={handleNodesChange}
+          onNodeDragStart={handleNodeDragStart}
+          onNodeDragStop={handleNodeDragStop}
+          onInit={instance => { flow.current = instance; }}
+          onNodeClick={handleNodeClick}
+          onPaneClick={handlePaneClick}
+        >
+          <AutoFit shape={mapStyle + '|' + (fullView ? 'all' : top) + '|' + allNodes.map(n => n.id + ':' + n.parentId).join(',')
+            + '|' + nodes.map(n => Math.round(measured[n.id]?.height ?? 0)).join(',')} />
+        </ReactFlow>
+      </div>
         {editMode && (
-          <Panel position="bottom-center">
             <div className="edit-hint" role="status">
               {editMessage
                 ? <span className="edit-error">{editMessage}</span>
-                : editNotice
-                  ? editNotice
-                  : 'Drag onto a box to move it inside · Drag to empty space to move it out · Click a box to edit'}
+                : editNotice && moveConfirmed
+                  ? <>{editNotice} {destination && allNodes.some(n => n.id === destination) && <button type="button" aria-description="Open the destination branch to see the moved topic." onClick={() => { setFocusId(destination); setDestination(null); }}>Show destination</button>}</>
+                  : 'Drag onto a box to move it inside · Drop on empty canvas to create a tree · Click a box to edit'}
               {onEditingChange && (
                 <div className="edit-paused">
                   Live map updates paused while you edit. Recording continues
@@ -605,10 +686,9 @@ export default function MindMap({
                 </div>
               )}
             </div>
-          </Panel>
         )}
         {editingNode && (
-          <Panel position="bottom-right">
+          <div className="map-editor-scroll">
             <form
               className="edit-panel nodrag nopan nowheel"
               aria-label={'Edit ' + editingNode.label}
@@ -632,9 +712,9 @@ export default function MindMap({
               />
               {!confirmDelete ? (
                 <div className="edit-actions">
-                  <button type="submit" className="edit-save">Save</button>
-                  <button type="button" className="edit-delete" onClick={() => setConfirmDelete(true)}>Delete</button>
-                  <button type="button" onClick={() => setEditingId(null)}>Close</button>
+                  <button type="submit" aria-description="Apply the edited title and summary." className="edit-save">Save</button>
+                  <button type="button" className="edit-delete" aria-description="Review which topics would be removed." onClick={() => setConfirmDelete(true)}>Delete</button>
+                  <button type="button" aria-description="Close this editor." onClick={() => setEditingId(null)}>Close</button>
                 </div>
               ) : (
                 <div className="edit-confirm">
@@ -646,18 +726,18 @@ export default function MindMap({
                     <button
                       type="button"
                       className="edit-delete"
-                      onClick={() => { if (tryEdit(state => deleteNode(state, editingNode.id))) setEditingId(null); }}
+                      aria-description="Remove this topic and its descendants." onClick={() => { if (tryEdit(state => deleteNode(state, editingNode.id))) setEditingId(null); }}
                     >
                       Yes, delete
                     </button>
-                    <button type="button" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                    <button type="button" aria-description="Keep the topic and return to editing." onClick={() => setConfirmDelete(false)}>Cancel</button>
                   </div>
                 </div>
               )}
               <label htmlFor="edit-parent">Move to</label>
               <select id="edit-parent" value={editingNode.parentId ?? ''} onChange={event => {
                 const parentId = event.target.value || null;
-                tryEdit(state => moveNode(state, editingNode.id, parentId));
+                moveInto(editingNode.id, parentId);
               }}>
                 <option value="">Independent tree</option>
                 {allNodes.filter(node => !subtreeIds({ nodes: allNodes, edges: allEdges, actionItems: [] }, editingNode.id).has(node.id)).map(node => (
@@ -674,66 +754,13 @@ export default function MindMap({
                     onChange={event => setNewTitle(event.target.value)}
                     onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addInside(editingNode); } }}
                   />
-                  <button type="button" onClick={() => addInside(editingNode)}>Add</button>
+                  <button type="button" aria-description="Create a child topic with the entered title." onClick={() => addInside(editingNode)}>Add</button>
                 </div>
               </div>
             </form>
-          </Panel>
-        )}
-        {focusId && (
-          <Panel position="top-left">
-            <div className="map-breadcrumb">
-              <button type="button" onClick={goUp}>← Back</button>
-              <span className="path" title={path.join(' › ')}>{path.join(' › ')}</span>
-            </div>
-          </Panel>
-        )}
-        <Panel position="top-right">
-          <div className="map-controls"
-            onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.dataset.hideHint = 'true'; }}
-            onFocus={event => { delete event.currentTarget.dataset.hideHint; }}
-            onPointerOver={event => { delete event.currentTarget.dataset.hideHint; }}>
-            {onEdit && <button type="button" className="show-all-toggle" aria-description="Create a separate tree with a new root topic." onClick={() => {
-              const label = window.prompt('Name the new tree');
-              if (label?.trim()) tryEdit(state => addNode(state, null, { label }));
-            }}>New tree</button>}
-            {onEdit && (
-              <button
-                type="button"
-                className="show-all-toggle"
-                aria-description={editMode ? 'Return to exploring the map.' : 'Select topics to edit their wording or move them.'}
-                aria-pressed={editMode}
-                onClick={toggleEditMode}
-              >
-                {editMode ? 'Done editing' : 'Edit'}
-              </button>
-            )}
-            <button
-              type="button"
-              className="show-all-toggle"
-              aria-description={fullView ? 'Return to the overview of roots and main topics.' : 'Expand every branch to show all topics and details.'}
-              aria-pressed={fullView}
-              onClick={toggleShowAll}
-            >
-              {fullView ? 'Big picture' : 'Show all'}
-            </button>
-            <div className="style-switch" role="group" aria-label="Map style">
-              {(['tree', 'linear', 'bubble'] as const).map(name => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-description={layoutDescriptions[name]}
-                  aria-pressed={mapStyle === name}
-                  onClick={() => setMapStyle(name)}
-                >
-                  {name[0].toUpperCase() + name.slice(1)}
-                </button>
-              ))}
-            </div>
           </div>
-        </Panel>
-        <Controls showInteractive={false} />
-      </ReactFlow>
+        )}
+
     </div>
   );
 }

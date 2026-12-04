@@ -25,7 +25,7 @@ export default function ManualInput({ disabled, onSubmit }: Props) {
         <textarea id="manual-transcript" rows={4} value={text}
           onChange={event => { setText(event.target.value); setSubmitted(false); }}
           style={{ display: 'block', width: '100%', margin: '8px 0' }} />
-        <button type="submit" disabled={disabled || !text.trim()}>Send test text</button>
+        <button aria-description="Append the typed statement to the meeting transcript." type="submit" disabled={disabled || !text.trim()}>Send test text</button>
         {submitted && <p role="status">Text queued. Results or processing errors appear above.</p>}
       </form>
     </details>

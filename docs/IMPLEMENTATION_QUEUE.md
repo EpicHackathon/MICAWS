@@ -116,12 +116,12 @@ The user reports a limit of **15 requests per minute** for their Gemini configur
 - [x] **Increase Larger text across the workspace.** Raise the size above the current setting and apply it to all visible text, including map nodes, buttons, form fields, and help. Check wrapping and clipping at desktop and mobile widths.
 - [x] **Remove Simpler font.** Remove the option and its font override, including for browsers that previously saved the preference. Preserve the other reading preferences.
 - [x] **Carry the empty map background into populated maps.** Use the “Give your ideas room to grow.” screen as the visual reference. Keep its background treatment when the first tree appears and check node and connector contrast.
-- [ ] **Drag a topic out to create a tree.** Dropping a topic on empty canvas should make it the root of a new tree and keep its descendants attached.
-- [ ] **Show where a moved topic went.** When a subtopic moves to another tree while Big picture is off, show a visible confirmation naming the topic and its new parent. Provide a way to reveal it at its destination.
-- [ ] **Move whole trees outside editing mode.** Let users arrange trees on the canvas. Moving a tree should carry its branches together and preserve their relationships.
-- [ ] **Explain buttons on hover and keyboard focus.** Give buttons brief descriptions of what they do, especially where the label alone leaves the outcome unclear. The map toolbar now explains tree creation, edit mode, branch visibility, and layout styles. Other workspace buttons remain open.
-- [ ] **Remove endpoint connection drawing.** Remove the gesture for drawing connections between node endpoints. Keep existing branches visible and retain a way to move a topic under another parent.
-- [ ] **Fit the fullscreen graph around its controls.** Reserve space for fullscreen buttons when fitting the map. Scale and position the graph so nodes and branches remain clear of those controls, including with Larger text enabled.
+- [x] **Drag a topic out to create a tree.** Dropping a topic on empty canvas should make it the root of a new tree and keep its descendants attached.
+- [x] **Show where a moved topic went.** When a subtopic moves to another tree while Big picture is off, show a visible confirmation naming the topic and its new parent. Provide a way to reveal it at its destination.
+- [x] **Move whole trees outside editing mode.** Let users arrange trees on the canvas. Moving a tree should carry its branches together and preserve their relationships.
+- [x] **Explain buttons on hover and keyboard focus.** Give buttons brief descriptions of what they do, especially where the label alone leaves the outcome unclear. Descriptions are available on workspace buttons by hover or keyboard focus. Escape dismisses the hint.
+- [x] **Remove endpoint connection drawing.** Remove the gesture for drawing connections between node endpoints. Keep existing branches visible and retain a way to move a topic under another parent.
+- [x] **Fit the fullscreen graph around its controls.** Reserve space for fullscreen buttons when fitting the map. Scale and position the graph so nodes and branches remain clear of those controls, including with Larger text enabled.
 
 ## Ongoing pitfall review
 

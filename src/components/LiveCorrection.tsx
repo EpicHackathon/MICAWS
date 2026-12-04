@@ -43,8 +43,8 @@ export default function LiveCorrection({passages, apply}: Props) {
 function Editor({passage, apply, review}: {passage:LivePassage; apply:(text:string)=>void; review:React.ReactNode}) {
   const [draft, setDraft] = useState(passage.text);
   return <div><label className="field-label">Passage wording<textarea value={draft} onChange={e=>setDraft(e.target.value)} /></label>
-    {draft !== passage.text ? <button type="button" disabled={!draft.trim()} onClick={()=>apply(draft)}>Save wording</button> : review}
+    {draft !== passage.text ? <button aria-description="Apply your edited text to the selected passage." type="button" disabled={!draft.trim()} onClick={()=>apply(draft)}>Save wording</button> : review}
     {passage.revision > 1 && <details><summary>Original wording</summary><p>{passage.original}</p>
-      <button type="button" disabled={passage.text === passage.original} onClick={()=>apply(passage.original)}>Restore wording</button></details>}
+      <button aria-description="Replace the current wording with the retained original." type="button" disabled={passage.text === passage.original} onClick={()=>apply(passage.original)}>Restore wording</button></details>}
   </div>;
 }

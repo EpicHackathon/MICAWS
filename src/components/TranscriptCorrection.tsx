@@ -51,7 +51,7 @@ export default function TranscriptCorrection({ segment, original, review, disabl
       </label>
       {original && <details><summary>Earlier wording (revision {original.revision})</summary>
         <p>{original.text}</p>
-        <button type="button" disabled={disabled || !!changed || segment.text === original.text}
+        <button aria-description="Replace the passage text with its retained original." type="button" disabled={disabled || !!changed || segment.text === original.text}
           onClick={() => onSave({...segment, revision: segment.revision + 1, text: original.text})}>Restore wording</button>
       </details>}
       {!disabled && !changed && text === segment.text && speaker === (segment.speaker || "") && review?.(suggestion => onSave({
