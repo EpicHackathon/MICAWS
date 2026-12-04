@@ -3,7 +3,7 @@ import { jumpToHelpTarget } from './WorkspaceHelp';
 import './accessibility.css';
 
 const storageKey = 'micaws.accessibility.v1';
-const defaults = { largeText: false, simpleFont: false, contrast: false, reduceMotion: false };
+const defaults = { largeText: false, contrast: false, reduceMotion: false };
 type Preferences = typeof defaults;
 function readPreferences(): Preferences {
   try {
@@ -38,7 +38,7 @@ export default function AccessibilityTools() {
     <details className="accessibility-tools" id="help-accessibility" tabIndex={-1}>
       <summary>Accessibility &amp; reading</summary>
       <div className="accessibility-options">
-        {(Object.entries({ largeText: 'Larger text', simpleFont: 'Simple reading font', contrast: 'Stronger contrast', reduceMotion: 'Reduce motion' }) as [keyof Preferences, string][]).map(([key, label]) => <label key={key}><input type="checkbox" checked={preferences[key]} onChange={event => setPreferences(current => ({ ...current, [key]: event.target.checked }))}/>{label}</label>)}
+        {(Object.entries({ largeText: 'Larger text', contrast: 'Stronger contrast', reduceMotion: 'Reduce motion' }) as [keyof Preferences, string][]).map(([key, label]) => <label key={key}><input type="checkbox" checked={preferences[key]} onChange={event => setPreferences(current => ({ ...current, [key]: event.target.checked }))}/>{label}</label>)}
         <button type="button" onClick={() => setPreferences({ ...defaults })}>Reset reading preferences</button>
       </div>
       <p>Reading settings apply to both workspaces{canSave ? ' and are saved in this browser.' : ' for this visit; browser storage is unavailable.'} Your device’s reduced-motion preference is always respected. For a larger map, use its zoom controls or the accessible outline.</p>

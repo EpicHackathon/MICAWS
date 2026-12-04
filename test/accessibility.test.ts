@@ -25,7 +25,11 @@ test('reading preferences persist safely, skip links reveal controls, and transc
   });
   const renderTools=()=>root.render(React.createElement(React.Fragment,null,
     React.createElement(Tools), React.createElement('details',{id:'help-outline',tabIndex:-1},React.createElement('summary',null,'Outline'))));
+  dom.window.localStorage.setItem('micaws.accessibility.v1', JSON.stringify({simpleFont:true, contrast:true}));
   await act(async()=>renderTools());
+  const migrated=JSON.parse(dom.window.localStorage.getItem('micaws.accessibility.v1'));
+  assert.equal(migrated.contrast,true);
+  assert.equal('simpleFont' in migrated,false);
   await act(async()=>document.querySelector('.skip-links a').click());
   assert.equal(document.activeElement.id,'help-outline');
   assert.equal(document.getElementById('help-outline').open,true);
@@ -40,7 +44,7 @@ test('reading preferences persist safely, skip links reveal controls, and transc
   assert.equal(option('Larger text').checked,true);
   const storage=Object.getOwnPropertyDescriptor(dom.window,'localStorage');
   Object.defineProperty(dom.window,'localStorage',{configurable:true,get(){throw Error('blocked');}});
-  await act(async()=>option('Simple reading font').click());
+  await act(async()=>option('Stronger contrast').click());
   assert.match(document.body.textContent,/browser storage is unavailable/);
   await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Reset reading preferences').click());
   assert.equal(document.documentElement.dataset.a11yLargetext,'false');

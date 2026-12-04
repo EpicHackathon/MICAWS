@@ -4,6 +4,11 @@ import type { MeetingNode, MeetingEdge, MeetingState } from '../shared/meetingSc
 import type { Node, NodeChange, Connection } from '@xyflow/react';
 
 type MapStyle = 'tree' | 'linear' | 'bubble';
+const layoutDescriptions = {
+  tree: 'Arrange topics in branches from top to bottom.',
+  linear: 'Arrange topics in columns from left to right.',
+  bubble: 'Arrange related topics around their parent.',
+};
 type Level = 'main' | 'point' | 'detail';
 type Size = { width: number; height: number };
 type Position = { x: number; y: number };
@@ -12,7 +17,7 @@ type EditHandler = (edit: Edit) => void;
 
 import { arrangeForest } from '../shared/forestLayout.js';
 import React, { useState, useEffect, useRef } from 'react';
-import { ReactFlow, Background, Controls, Panel, useReactFlow } from '@xyflow/react';
+import { ReactFlow, Controls, Panel, useReactFlow } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './mindmap.css';
 import { moveNode, editNode, deleteNode, subtreeIds, moveOut, addNode } from '../shared/mapEdits.js';
@@ -684,8 +689,11 @@ export default function MindMap({
           </Panel>
         )}
         <Panel position="top-right">
-          <div className="map-controls">
-            {onEdit && <button type="button" className="show-all-toggle" onClick={() => {
+          <div className="map-controls"
+            onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.dataset.hideHint = 'true'; }}
+            onFocus={event => { delete event.currentTarget.dataset.hideHint; }}
+            onPointerOver={event => { delete event.currentTarget.dataset.hideHint; }}>
+            {onEdit && <button type="button" className="show-all-toggle" aria-description="Create a separate tree with a new root topic." onClick={() => {
               const label = window.prompt('Name the new tree');
               if (label?.trim()) tryEdit(state => addNode(state, null, { label }));
             }}>New tree</button>}
@@ -693,6 +701,7 @@ export default function MindMap({
               <button
                 type="button"
                 className="show-all-toggle"
+                aria-description={editMode ? 'Return to exploring the map.' : 'Select topics to edit their wording or move them.'}
                 aria-pressed={editMode}
                 onClick={toggleEditMode}
               >
@@ -702,6 +711,7 @@ export default function MindMap({
             <button
               type="button"
               className="show-all-toggle"
+              aria-description={fullView ? 'Return to the overview of roots and main topics.' : 'Expand every branch to show all topics and details.'}
               aria-pressed={fullView}
               onClick={toggleShowAll}
             >
@@ -712,6 +722,7 @@ export default function MindMap({
                 <button
                   key={name}
                   type="button"
+                  aria-description={layoutDescriptions[name]}
                   aria-pressed={mapStyle === name}
                   onClick={() => setMapStyle(name)}
                 >
@@ -721,7 +732,6 @@ export default function MindMap({
             </div>
           </div>
         </Panel>
-        <Background />
         <Controls showInteractive={false} />
       </ReactFlow>
     </div>

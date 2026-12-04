@@ -115,10 +115,10 @@ and protected edits. Provider request allowances are not dollar spending limits.
 ## Accessibility and reading
 
 Both workspaces provide **Accessibility & reading** near the top. Larger text increases workspace lettering by 50%, including map labels and controls. Other options include
-a simple font, stronger contrast, and reduced motion. Preferences are saved only
+stronger contrast and reduced motion. Preferences are saved only
 in this browser; if storage is blocked, they still work for the current visit.
 Reset reading preferences does not reset your meeting. Device reduced-motion
-settings remain respected. Use map zoom or the accessible outline for map text.
+settings remain respected. Use map zoom or the accessible outline for map text. Hover over a map toolbar button or focus it with Tab for a short description.
 
 Press Tab from the start of the page for skip links to available workspace
 sections. Links move keyboard focus and reveal collapsed panels. Transcript
