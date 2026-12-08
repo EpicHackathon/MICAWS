@@ -503,3 +503,5 @@
 .map-editor-scroll { overflow: auto; max-height: 38%; }
 .map-editor-scroll .edit-panel, .mindmap .edit-hint { max-width: 100%; width: 100%; }
 .mindmap .react-flow__handle { pointer-events: none; }
+
+.mindmap .react-flow__node.branch-leaving, .mindmap .react-flow__edge.branch-leaving { opacity: 0; transition: opacity 220ms ease-out; }

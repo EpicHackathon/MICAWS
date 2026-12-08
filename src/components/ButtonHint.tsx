@@ -21,14 +21,14 @@ export default function ButtonHint() {
       tip.style.top = (rect.bottom + tip.offsetHeight + 4 <= innerHeight ? rect.bottom : Math.max(0, rect.top - tip.offsetHeight)) + 'px';
     }
     function show(event: Event) {
-      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[aria-description]') : null;
+      const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[aria-description], .react-flow__controls-button[title]') : null;
       if (event.target === tip || button === active) return;
       hide();
       if (!button) return;
       active = button;
       timer = window.setTimeout(() => {
         if (!button.isConnected) return hide();
-        tip.textContent = button.getAttribute('aria-description');
+        tip.textContent = button.getAttribute('aria-description') || button.title;
         (document.fullscreenElement || document.body).append(tip);
         tip.hidden = false;
         place();

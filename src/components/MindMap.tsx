@@ -17,12 +17,13 @@ type EditHandler = (edit: Edit) => void;
 
 import { arrangeForest } from '../shared/forestLayout.js';
 import React, { useState, useEffect, useRef } from 'react';
-import { ReactFlow, useReactFlow, useStore } from '@xyflow/react';
+import { ReactFlow, Controls, useReactFlow, useStore } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './mindmap.css';
 import { moveNode, editNode, deleteNode, subtreeIds, addNode } from '../shared/mapEdits.js';
 
 // Box sizes, matching mindmap.css. (Zoomed-in main point is 280 wide.)
+const fitOptions = { maxZoom: 1, padding: { left: '48px', right: '5%', y: '8%' } } as const;
 const BOX_WIDTH = { main: 240, point: 170, detail: 196 };
 const FOCUS_WIDTH = 280;
 
@@ -206,7 +207,7 @@ function AutoFit({ shape }: { shape: string }) {
   const height = useStore(state => state.height);
   useEffect(() => {
     if (!width || !height) return;
-    const frame = requestAnimationFrame(() => fitView({ maxZoom: 1, duration: prefersReducedMotion() ? 0 : 300 }));
+    const frame = requestAnimationFrame(() => fitView({ ...fitOptions, duration: prefersReducedMotion() ? 0 : 300 }));
     return () => cancelAnimationFrame(frame);
   }, [shape, width, height, fitView]);
   return null;
@@ -226,6 +227,9 @@ export default function MindMap({
   pendingCount?: number;
 }) {
   // focusId = the main point you clicked. null means "big picture".
+  const clickTimer = useRef<number | undefined>(undefined);
+  const [entering, setEntering] = useState<string | null>(null);
+  const focusHistory = useRef<(string | null)[]>([]);
   const [rawFocusId, setFocusId] = useState<string | null>(null);
   // If the AI merged away the topic you're zoomed into, fall back to the big picture.
   const focusId = rawFocusId && allNodes.some(node => node.id === rawFocusId) ? rawFocusId : null;
@@ -335,21 +339,20 @@ export default function MindMap({
   const top = focusId;
   const fullView = showAll && !focusId;
 
-  // Which boxes are visible?
-  //  - Show all: everything.
-  //  - Otherwise: the top box + its children.
-  const nodes = fullView
-    ? allNodes
-    : allNodes.filter(node => top ? node.id === top || node.parentId === top : node.parentId === null || rootIds.has(node.parentId));
+  const branch = (id: string) => subtreeIds({ nodes: allNodes, edges: allEdges, actionItems: [] }, id);
+  const focusedBranch = top ? branch(top) : null;
+  const enteringBranch = entering ? branch(entering) : null;
+  const nodes = allNodes.filter(node => focusedBranch ? focusedBranch.has(node.id)
+    : fullView || node.parentId === null || rootIds.has(node.parentId));
   const visibleIds = new Set(nodes.map(node => node.id));
   const edges = allEdges
     .filter(edge => visibleIds.has(edge.source) && visibleIds.has(edge.target))
-    .map(edge => ({ ...edge, selectable: false, focusable: false }));   // lines aren't clickable
+    .map(edge => ({ ...edge, className: enteringBranch && !enteringBranch.has(edge.source) ? "branch-leaving" : undefined, selectable: false, focusable: false }));   // lines aren't clickable
 
   // Does this box have children (anywhere in the meeting)? Those can be clicked to go deeper.
   const hasKids = (id: string) => allNodes.some(node => node.parentId === id);
   // In the normal (not Show all) view, details with hidden sub-details say "N more".
-  const hiddenKidCount = (id: string) => fullView ? 0 : allNodes.filter(node => node.parentId === id).length;
+  const hiddenKidCount = (id: string) => fullView || focusedBranch ? 0 : allNodes.filter(node => node.parentId === id).length;
 
   // Size of every visible box (see estimateHeight).
   const size = new Map<string, Size>(nodes.map(node => {
@@ -445,16 +448,18 @@ export default function MindMap({
       setEditingId(null);
       if (!parent) {
         setFocusId(null);
+        focusHistory.current = [];
         setEditNotice(`“${moved.label}” is now an independent tree.`);
         return;
       }
-      const hidden = !fullView && (top ? newParentId !== top : !rootIds.has(parent.id));
+      const hidden = !fullView && (focusedBranch ? !focusedBranch.has(parent.id) : !rootIds.has(parent.id));
       if (hidden) setDestination(parent.id);
       setEditNotice(`Moved “${moved.label}” inside “${parent.label}”.` + (hidden ? ` Open “${parent.label}” to see it.` : ''));
     }
   }
 
   function handleNodeDragStart(event: MouseEvent | TouchEvent, node: Node) {
+    cancelNavigation();
     dragStart.current = positions.get(node.id) ?? null;
   }
 
@@ -483,7 +488,7 @@ export default function MindMap({
   // Add a new topic inside the box that's open in the edit panel (title only).
   function addInside(parent: MeetingNode) {
     if (tryEdit(state => addNode(state, parent.id, { label: newTitle }))) {
-      const hidden = !fullView && parent.id !== top;
+      const hidden = !fullView && (focusedBranch ? !focusedBranch.has(parent.id) : !rootIds.has(parent.id));
       setEditNotice(`Added “${newTitle.trim()}” inside “${parent.label}”.` + (hidden ? ` Open “${parent.label}” to see it.` : ''));
       setNewTitle('');
     }
@@ -510,7 +515,7 @@ export default function MindMap({
 
     // Dot only on main points (not while you're zoomed into it).
     const hasUnread = level === 'point' && !isFocus && unread.has(node.id);
-    const clickable = !isFocus && hasKids(node.id) && level !== 'main';
+    const clickable = !isFocus && hasKids(node.id);
 
     const dragging = dragPos?.id === node.id;
     const lineSides = sidesFor(node);
@@ -520,51 +525,84 @@ export default function MindMap({
       position: dragging ? { x: dragPos.x, y: dragPos.y } : (positions.get(node.id) ?? { x: 0, y: 0 }),
       measured: measured[node.id],   // size React Flow measured (see handleNodesChange)
       data: { label },
-      className: `shape-${level}${isFocus ? ' is-focus' : ''}${hasUnread ? ' has-unread' : ''}${clickable && level === 'detail' ? ' has-kids' : ''}`
+      className: `shape-${level}${enteringBranch && !enteringBranch.has(node.id) ? " branch-leaving" : ""}${isFocus ? ' is-focus' : ''}${hasUnread ? ' has-unread' : ''}${clickable && level === 'detail' ? ' has-kids' : ''}`
         + `${node.id === dropTargetId ? ' drop-target' : ''}${editMode && node.id === editingId ? ' edit-selected' : ''}`,   // <- picks the shape
       selected: node.id === selectedNodeId,                         // Micah: highlight the box shown in the details panel
       draggable: editMode || (!focusId && rootIds.has(node.id)),
       ariaLabel: node.label + (hasUnread ? ', has new updates' : '') + ', importance ' + node.importance + ' out of 5.'
-        + (editMode ? ' Edit mode: select to rename or delete.' : ' Select to open.'),
+        + (editMode ? ' Select to explore. Double-click to edit.' : ' Select to open.'),
       sourcePosition: lineSides.source as FlowPosition,
       targetPosition: lineSides.target as FlowPosition,
     };
   });
 
-  // Click a box that has children -> zoom in on it (main points AND deeper details).
-  // Keep clicking to keep going deeper. Works from the Show all view too.
-  function handleNodeClick(event: React.MouseEvent, node: Node) {
-    const clicked = allNodes.find(n => n.id === node.id);
-    if (!clicked) return;
-    if (editMode) { openEditor(clicked); return; }
-    onSelectNode?.(clicked.id);   // edit mode: click = open the edit panel
-    // Micah's details panel still opens from the topic list view.
-    // Main points ALWAYS open (even with no details yet: you still see their summary card).
-    // Deeper boxes open when they have their own sub-details.
-    const isMainPoint = clicked.parentId !== null && rootIds.has(clicked.parentId);
-    if (clicked.parentId !== null && clicked.id !== focusId && (isMainPoint || hasKids(clicked.id))) {
-      setFocusId(clicked.id);
+  useEffect(() => () => window.clearTimeout(clickTimer.current), []);
+  useEffect(() => {
+    if (!entering) return;
+    const timer = window.setTimeout(() => {
+      focusHistory.current.push(focusId);
+      setFocusId(entering);
       setShowAll(false);
-    }
-    markRead([clicked.id]);   // you looked at it, so its dot goes away
+      setEntering(null);
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [entering, focusId]);
+
+  function cancelNavigation() {
+    window.clearTimeout(clickTimer.current);
+    setEntering(null);
   }
 
-  // Go up ONE level: from a sub-detail back to its detail, from a main point back to the big picture.
+  function handleNodeClick(event: React.MouseEvent, node: Node) {
+    cancelNavigation();
+    const explore = () => {
+      setEditingId(null);
+      onSelectNode?.(node.id);
+      markRead([node.id]);
+      if (node.id === focusId || !hasKids(node.id)) return;
+      if (prefersReducedMotion()) {
+        focusHistory.current.push(focusId);
+        setFocusId(node.id);
+        setShowAll(false);
+        return;
+      }
+      const instance = flow.current;
+      const bounds = instance?.getNodesBounds([node.id]);
+      if (instance && bounds) {
+        instance.setCenter(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2,
+          { zoom: Math.min(2, instance.getZoom() * 1.35), duration: 240 });
+      }
+      setEntering(node.id);
+    };
+    if (editMode && event.detail > 0) clickTimer.current = window.setTimeout(explore, 400);
+    else explore();
+  }
+
+  function handleDoubleClick(_event: React.MouseEvent, node: Node) {
+    if (!editMode || !onEdit) return;
+    cancelNavigation();
+    const target = allNodes.find(item => item.id === node.id);
+    if (target) openEditor(target);
+  }
+
+  // Return to the branch or overview from which this topic was opened.
   function goUp() {
+    cancelNavigation();
     if (!focusId) return;
     markRead([focusId]);
-    const parentId = allNodes.find(node => node.id === focusId)?.parentId;
-    setFocusId(parentId && !rootIds.has(parentId) ? parentId : null);
+    setFocusId(focusHistory.current.pop() ?? null);
   }
 
   // Click empty space -> up one level (does nothing in the big picture / Show all).
   // In edit mode it just closes the edit panel.
   function handlePaneClick() {
+    cancelNavigation();
     if (editMode) { setEditingId(null); return; }
     goUp();
   }
 
   function toggleEditMode() {
+    cancelNavigation();
     setEditMode(current => !current);
     setEditingId(null);
     setEditMessage(null);
@@ -582,8 +620,10 @@ export default function MindMap({
 
   // Show all on/off. Turning it on from a zoomed-in point goes back out first.
   function toggleShowAll() {
+    cancelNavigation();
     if (focusId) markRead([focusId]);
     setFocusId(null);
+    focusHistory.current = [];
     setShowAll(current => !current);
   }
 
@@ -595,14 +635,11 @@ export default function MindMap({
     >
       {focusId && (
         <div className="map-breadcrumb">
-          <button type="button" aria-description="Return to the parent branch." onClick={goUp}>← Back</button>
+          <button type="button" aria-description="Return to the previous map view." onClick={goUp}>← Back</button>
           <span className="path" title={path.join(' › ')}>{path.join(' › ')}</span>
         </div>
       )}
       <div className="map-controls">
-        <button type="button" aria-description="Resize the graph to fit the available canvas." onClick={() => flow.current?.fitView({ maxZoom: 1 })}>Fit map</button>
-        <button type="button" aria-label="Zoom out" aria-description="Make the graph smaller." onClick={() => flow.current?.zoomOut()}>−</button>
-        <button type="button" aria-label="Zoom in" aria-description="Make the graph larger." onClick={() => flow.current?.zoomIn()}>+</button>
         {document.fullscreenEnabled && <button type="button" aria-description="Toggle a full-screen view of this map." aria-pressed={fullscreen} onClick={async () => {
           try {
             if (fullscreen) await document.exitFullscreen();
@@ -617,7 +654,7 @@ export default function MindMap({
           <button
             type="button"
             className="show-all-toggle"
-            aria-description={editMode ? 'Return to exploring the map.' : 'Select topics to edit their wording or move them.'}
+            aria-description={editMode ? 'Return to exploring the map.' : 'Double-click topics to edit their wording or drag to move them.'}
             aria-pressed={editMode}
             onClick={toggleEditMode}
           >
@@ -640,7 +677,7 @@ export default function MindMap({
               type="button"
               aria-description={layoutDescriptions[name]}
               aria-pressed={mapStyle === name}
-              onClick={() => setMapStyle(name)}
+              onClick={() => { cancelNavigation(); setMapStyle(name); }}
             >
               {name[0].toUpperCase() + name.slice(1)}
             </button>
@@ -650,7 +687,9 @@ export default function MindMap({
       {!editMode && editMessage && <div role="alert">{editMessage}</div>}
       <div className="map-canvas">
         <ReactFlow<Node>
-          key={mapStyle + '|' + (fullView ? 'all|' : '') + nodes.map(node => node.id).join('|')}
+          ariaLabelConfig={{ 'controls.fitView.ariaLabel': 'Fit map', 'controls.zoomIn.ariaLabel': 'Zoom in', 'controls.zoomOut.ariaLabel': 'Zoom out' }}
+          zoomOnDoubleClick={false}
+          onNodeDoubleClick={handleDoubleClick}
           nodes={flowNodes}
           edges={edges}
           nodesDraggable
@@ -658,7 +697,7 @@ export default function MindMap({
           edgesReconnectable={false}
           deleteKeyCode={null}
           fitView
-          fitViewOptions={{ maxZoom: 1 }}
+          fitViewOptions={fitOptions}
           minZoom={0.1}
           defaultEdgeOptions={{ type: sides.edgeType }}
           onNodesChange={handleNodesChange}
@@ -670,6 +709,7 @@ export default function MindMap({
         >
           <AutoFit shape={mapStyle + '|' + (fullView ? 'all' : top) + '|' + allNodes.map(n => n.id + ':' + n.parentId).join(',')
             + '|' + nodes.map(n => Math.round(measured[n.id]?.height ?? 0)).join(',')} />
+          <Controls showInteractive={false} fitViewOptions={fitOptions} />
         </ReactFlow>
       </div>
         {editMode && (
@@ -677,8 +717,8 @@ export default function MindMap({
               {editMessage
                 ? <span className="edit-error">{editMessage}</span>
                 : editNotice && moveConfirmed
-                  ? <>{editNotice} {destination && allNodes.some(n => n.id === destination) && <button type="button" aria-description="Open the destination branch to see the moved topic." onClick={() => { setFocusId(destination); setDestination(null); }}>Show destination</button>}</>
-                  : 'Drag onto a box to move it inside · Drop on empty canvas to create a tree · Click a box to edit'}
+                  ? <>{editNotice} {destination && allNodes.some(n => n.id === destination) && <button type="button" aria-description="Open the destination branch to see the moved topic." onClick={() => { cancelNavigation(); focusHistory.current.push(focusId); setFocusId(destination); setDestination(null); }}>Show destination</button>}</>
+                  : 'Drag onto a box to move it inside · Drop on empty canvas to create a tree · Double-click a box to edit'}
               {onEditingChange && (
                 <div className="edit-paused">
                   Live map updates paused while you edit. Recording continues
