@@ -102,6 +102,7 @@ After `npm ci`, run `npm run check:ui`. On Windows the suite uses installed Micr
 The command builds the current checkout and runs each check in a fresh browser context at 1280 × 850 and 390 × 850. It serves the production files directly to the browser and blocks API and external requests. The sample meeting provides all test data.
 
 - **Branch navigation** checks single-click exploration, child and grandchild visibility, Back, and double-click editing.
+- **Map dragging and transitions** check small-drag protection, insertion markers, branch order, detachment, whole-tree movement, and the clicked topic’s position during focus.
 - **Larger text** checks 50% growth for a map label and a control, icon containment, and page width.
 - **Map background and controls** compares rendered dot patterns across all four themes, then checks fullscreen, zoom, fit, and control placement.
 
@@ -132,7 +133,7 @@ in this browser; if storage is blocked, they still work for the current visit.
 Reset reading preferences does not reset your meeting. Device reduced-motion
 settings remain respected. Use map zoom or the accessible outline for map text. Hover over a workspace button or focus it with Tab for a short description.
 
-Single-click a topic with children to zoom into its branch. In Edit mode, double-click a topic to open its editor. Drag a root outside Edit to arrange its whole tree for this view. In Edit, drop a topic onto another to nest it or onto empty canvas to start a tree. Show destination reveals a moved topic in a hidden branch. Zoom and fit controls are in the lower left. Fullscreen gives the graph more room.
+Single-click a topic with children to zoom into its branch. In Edit mode, double-click a topic to open its editor. Drag a root in either mode to arrange its whole tree in the overview. In Edit, drop a topic at the insertion bar to reorder siblings, or onto the center of another topic to nest it. To start a new tree, drag well clear of its original box and release when the independent-tree hint appears. The outline also offers Move earlier and Move later. Show destination reveals a moved topic in a hidden branch. Zoom and fit controls are in the lower left. Fullscreen gives the graph more room.
 
 Press Tab from the start of the page for skip links to available workspace
 sections. Links move keyboard focus and reveal collapsed panels. Transcript

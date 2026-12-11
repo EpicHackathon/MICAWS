@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { moveNode, editNode, deleteNode, subtreeIds, moveOut, addNode } from '../src/shared/mapEdits.js';
+import { moveNode, editNode, deleteNode, subtreeIds, moveOut, addNode, placeBeside, preserveSiblingOrder } from '../src/shared/mapEdits.js';
 import { meetingSchema } from '../src/shared/meetingSchema.js';
 import { mockMeeting } from '../src/shared/mockMeeting.js';
 
@@ -67,4 +67,27 @@ test('add a topic with just a title (summary defaults to the title)', () => {
   assert.equal(point.importance, 4);
   assert.throws(() => addNode(sample(), 'timeline', { label: '  ' }), /title/);
   assert.throws(() => addNode(sample(), 'nope', { label: 'y' }), /no longer exists/);
+});
+
+test('inserting a branch before or after a sibling preserves its contents and edges', () => {
+  const state = sample();
+  const reordered = placeBeside(state, 'stack', 'quiz', true);
+  assert.deepEqual(reordered.nodes.filter(n => n.parentId === 'project').slice(-2).map(n => n.id), ['quiz', 'stack']);
+  assert.deepEqual(subtreeIds(reordered, 'stack'), subtreeIds(state, 'stack'));
+  assert.deepEqual(reordered.edges, state.edges);
+  const restored = placeBeside(reordered, 'stack', 'data', false);
+  assert.deepEqual(restored.nodes.filter(n => n.parentId === 'project'), state.nodes.filter(n => n.parentId === 'project'));
+  valid(restored);
+});
+
+test('later generated updates preserve retained sibling order and keep new topic slots and updated wording', () => {
+  const state = placeBeside(sample(), 'stack', 'quiz', true);
+  const updated = sample().nodes.map(n => ({ ...n, summary: n.summary + ' updated' }));
+  const added = { ...updated[1], id: 'new-topic' };
+  updated.splice(2, 0, added);
+  const result = preserveSiblingOrder(state.nodes, updated);
+  assert.equal(result[2], added);
+  assert.deepEqual(result.filter(n => n.parentId === 'project' && n.id !== added.id).map(n => n.id),
+    state.nodes.filter(n => n.parentId === 'project').map(n => n.id));
+  assert.ok(result.every(n => n.summary.endsWith(' updated')));
 });

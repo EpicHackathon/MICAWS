@@ -55,6 +55,35 @@ export function moveNode(state: MeetingState, id: string, newParentId: string | 
   return { ...state, nodes: next, edges: rebuildEdges(next) };
 }
 
+// The layout and outline both read sibling order from the nodes array.
+export function placeBeside(state: MeetingState, id: string, targetId: string, after: boolean) {
+  const target = state.nodes.find(n => n.id === targetId);
+  const moved = state.nodes.find(n => n.id === id);
+  if (!target || !moved || target.parentId !== moved.parentId) throw new Error('Choose a sibling in the same branch.');
+  if (id === targetId) return state;
+  const nodes = state.nodes.filter(n => n.id !== id);
+  nodes.splice(nodes.indexOf(target) + Number(after), 0, moved);
+  return { ...state, nodes };
+}
+
+// Keep the relative order of surviving siblings when a provider emits the same
+// topics in a different order. New and reparented topics keep their proposed slots.
+export function preserveSiblingOrder(previous: MeetingNode[], updated: MeetingNode[]) {
+  const byId = new Map(updated.map(n => [n.id, n]));
+  const retained = new Map<string | null, MeetingNode[]>();
+  const ids = new Set<string>();
+  for (const old of previous) {
+    const node = byId.get(old.id);
+    if (!node || old.parentId !== node.parentId) continue;
+    const group = retained.get(node.parentId) ?? [];
+    group.push(node);
+    retained.set(node.parentId, group);
+    ids.add(node.id);
+  }
+  for (const group of retained.values()) group.reverse();
+  return updated.map(n => ids.has(n.id) ? retained.get(n.parentId)!.pop()! : n);
+}
+
 // Change a node's title and/or summary.
 export function editNode(state: MeetingState, id: string, { label, summary }: { label?: string; summary?: string }) {
   const clean = (text: string | undefined) => (typeof text === 'string' ? text.trim() : undefined);

@@ -1,3 +1,4 @@
+import { preserveSiblingOrder } from '../src/shared/mapEdits.js';
 import type { MeetingState } from "../src/shared/meetingSchema.js";
 import { GeminiCapacityError } from '../server/geminiBudget.js';
 import { createLiveFallback, generateGemini } from '../server/gemini.js';
@@ -189,6 +190,7 @@ export function createHandler({ env = process.env, generateText = generate } = {
       });
       return error(502, 'The update failed meeting-state validation. Retry this batch.');
     }
+    result.data.nodes = preserveSiblingOrder(previousState.nodes, result.data.nodes);
     return Response.json(result.data);
   };
 }

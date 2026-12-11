@@ -1,3 +1,4 @@
+import { preserveSiblingOrder } from '../src/shared/mapEdits.js';
 import { correctionPrompt, correctionSchema, suggestedWording } from "./correction.js";
 import type { SavedMeeting } from "../src/shared/savedMeeting.js";
 import { reserveGemini } from "./geminiBudget.js";
@@ -87,7 +88,7 @@ export function validateIntelligence(raw: unknown, meeting: SavedMeeting) {
     fail(502, "Suggested decisions require evidence.");
   const confirmed = meeting.decisions.filter((d) => d.confirmed);
   return {
-    state: result.state,
+    state: { ...result.state, nodes: preserveSiblingOrder(meeting.state.nodes, result.state.nodes) },
     evidence: {
       ...evidence,
       ...Object.fromEntries(

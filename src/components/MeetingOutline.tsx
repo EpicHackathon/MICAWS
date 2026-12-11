@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { MeetingState } from '../shared/meetingSchema';
 import type { MeetingEdit, MeetingEditHandler } from './meetingTypes';
-import { addNode, editNode, deleteNode, moveNode } from '../shared/mapEdits.js';
+import { addNode, editNode, deleteNode, moveNode, placeBeside } from '../shared/mapEdits.js';
 
 export default function MeetingOutline({
   state, onEdit
@@ -11,7 +11,7 @@ export default function MeetingOutline({
 }) {
   const [error, setError] = useState<string | null>(null);
   const apply = (edit: MeetingEdit) => { try { onEdit?.(edit); setError(null); } catch (cause: unknown) { setError(cause instanceof Error ? cause.message : String(cause)); } };
-  const branch = (parent: string | null): React.ReactNode => <ul>{state.nodes.filter(node => node.parentId === parent).map(node => <li key={node.id}>
+  const branch = (parent: string | null): React.ReactNode => <ul>{state.nodes.filter(node => node.parentId === parent).map((node, index, siblings) => <li key={node.id}>
     <strong>{node.label}</strong><p>{node.summary}</p>
     {onEdit && <details><summary>Edit {node.label}</summary><form key={node.label + node.summary + node.parentId} onSubmit={event => {
       event.preventDefault(); const data = new FormData(event.currentTarget);
@@ -21,6 +21,12 @@ export default function MeetingOutline({
       <label>Details <textarea name="summary" defaultValue={node.summary} required/></label>
       <label>Parent topic <select name="parent" defaultValue={node.parentId || ''}><option value="">Independent tree</option>{state.nodes.filter(item => item.id !== node.id).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
       <button aria-description="Apply the wording and parent selected for this topic." type="submit">Save topic</button>
+      {parent !== null && siblings.length > 1 && <>
+        <button type="button" aria-description="Place this branch before its previous sibling." disabled={index === 0}
+          onClick={() => apply(current => placeBeside(current, node.id, siblings[index - 1].id, false))}>Move earlier</button>
+        <button type="button" aria-description="Place this branch after its next sibling." disabled={index === siblings.length - 1}
+          onClick={() => apply(current => placeBeside(current, node.id, siblings[index + 1].id, true))}>Move later</button>
+      </>}
       <button aria-description="Create a topic one level beneath this one." type="button" onClick={() => apply(current => addNode(current, node.id, { label: 'New topic', summary: 'Add details here.' }))}>Add child topic</button>
       <button aria-description="Remove this topic and its descendants after confirmation." type="button" onClick={() => { if (window.confirm('Delete this topic and its descendants?')) apply(current => deleteNode(current, node.id)); }}>Delete topic</button>
     </form></details>}

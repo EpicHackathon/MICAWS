@@ -197,3 +197,93 @@ test('map background and controls — dotted canvas, fullscreen and fit', async 
   await button(page, 'Exit fullscreen').click();
   await expect(page.locator('.mindmap:fullscreen')).toHaveCount(0);
 });
+async function centerOf(node: Locator) {
+  const box = (await node.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+test('map dragging — short moves are harmless, gaps reorder topics and roots carry their tree', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Fullscreen').click();
+  await button(page, 'Edit').click();
+  await button(page, 'Fit map').click();
+  const stack = topic(page, 'stack');
+  const data = topic(page, 'data');
+  const roles = topic(page, 'roles');
+  const quiz = topic(page, 'quiz');
+  const marker = page.locator('.map-insert-marker');
+  const drag = async (node: Locator, end: { x: number; y: number }) => {
+    const start = await centerOf(node);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 4, start.y, { steps: 2 });
+    await page.mouse.move(end.x, end.y, { steps: 12 });
+  };
+  const original = await centerOf(stack);
+  await drag(stack, { x: original.x + 12, y: original.y - 8 });
+  await page.mouse.up();
+  await expect(stack).toHaveClass(/shape-point/);
+  await expect(page.locator('.shape-main')).toHaveCount(1);
+  const left = (await data.boundingBox())!;
+  const right = (await roles.boundingBox())!;
+  await drag(quiz, { x: (left.x + left.width + right.x) / 2, y: right.y + right.height / 2 });
+  await expect(marker).toBeVisible();
+  await page.mouse.up();
+  await expect(marker).toHaveCount(0);
+  await expect.poll(async () => (await centerOf(data)).x < (await centerOf(quiz)).x
+    && (await centerOf(quiz)).x < (await centerOf(roles)).x).toBe(true);
+  const first = (await stack.boundingBox())!;
+  await drag(roles, { x: first.x - 3, y: first.y + first.height / 2 });
+  await expect(marker).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(async () => (await centerOf(roles)).x < (await centerOf(stack)).x).toBe(true);
+  const last = (await topic(page, 'demo').boundingBox())!;
+  await drag(roles, { x: last.x + last.width + 3, y: last.y + last.height / 2 });
+  await expect(marker).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(async () => (await centerOf(roles)).x > (await centerOf(topic(page, 'demo'))).x).toBe(true);
+  const canvas = (await page.locator('.map-canvas').boundingBox())!;
+  await drag(stack, { x: canvas.x + canvas.width / 2, y: canvas.y + 16 });
+  await expect(page.locator('.edit-hint')).toContainText('create an independent tree');
+  await page.mouse.up();
+  await expect(stack).toHaveClass(/shape-main/);
+  await expect(page.locator('.shape-main')).toHaveCount(2);
+  const child = topic(page, 'stack-react');
+  const other = topic(page, 'project');
+  await button(page, 'Fit map').click();
+  const rootStart = await centerOf(stack), childStart = await centerOf(child), otherStart = await centerOf(other);
+  await drag(stack, { x: rootStart.x - 32, y: rootStart.y + 50 });
+  await page.mouse.up();
+  const rootEnd = await centerOf(stack), childEnd = await centerOf(child);
+  expect(rootEnd.y - rootStart.y).toBeGreaterThan(30);
+  expect(Math.abs((rootEnd.x - rootStart.x) - (childEnd.x - childStart.x))).toBeLessThan(2);
+  expect(Math.abs((rootEnd.y - rootStart.y) - (childEnd.y - childStart.y))).toBeLessThan(2);
+  expect(Math.abs((await centerOf(other)).x - otherStart.x)).toBeLessThan(2);
+  await button(page, 'Done editing').click();
+  await button(page, 'Fit map').click();
+  const normalRoot = await centerOf(stack), normalChild = await centerOf(child);
+  await drag(stack, { x: normalRoot.x - 25, y: normalRoot.y - 44 });
+  await page.mouse.up();
+  const dy = (await centerOf(stack)).y - normalRoot.y;
+  expect(dy).toBeLessThan(-30);
+  expect(Math.abs((await centerOf(child)).y - normalChild.y - dy)).toBeLessThan(2);
+});
+
+test('branch transition keeps the clicked topic anchored while the camera zooms', async ({ page }) => {
+  await loadSample(page);
+  const stack = topic(page, 'stack');
+  await expect(stack).toBeVisible();
+  const worldCenter = () => stack.evaluate(el => {
+    const pos = new DOMMatrix(getComputedStyle(el).transform);
+    return { x: pos.e + (el as HTMLElement).offsetWidth / 2, y: pos.f + (el as HTMLElement).offsetHeight / 2 };
+  });
+  const start = await worldCenter();
+  await stack.click();
+  await expect(stack).toHaveClass(/is-focus/);
+  await expect(page.locator('.branch-leaving')).toHaveCount(0);
+  await expect.poll(async () => {
+    const end = await worldCenter();
+    return Math.hypot(end.x - start.x, end.y - start.y);
+  }, { message: 'Focusing must preserve the world-space center of the clicked topic' }).toBeLessThan(2);
+});
