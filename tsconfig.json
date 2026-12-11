@@ -27,6 +27,8 @@
     "sdk",
     "server",
     "scripts",
+    "checks/ui",
+    "playwright.config.ts",
     "vite.config.ts"
   ],
   "exclude": [

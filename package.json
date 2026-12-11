@@ -11,7 +11,9 @@
     "test": "node --import tsx --test --test-concurrency=1",
     "start": "node --import tsx server/main.ts",
     "worker": "node --import tsx server/main.ts worker",
-    "demo:saved": "node --import tsx scripts/saved-demo.ts"
+    "demo:saved": "node --import tsx scripts/saved-demo.ts",
+    "precheck:ui": "npm run build",
+    "check:ui": "playwright test --config playwright.config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1171.0",
@@ -28,6 +30,7 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/express": "5.0.6",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",

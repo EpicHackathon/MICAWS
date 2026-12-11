@@ -95,6 +95,18 @@ python -m unittest discover -s test -p backend_transcription_test.py
 
 The build type-checks the application and server before bundling the UI. To include PostgreSQL integration tests, set `MICAWS_TEST_DATABASE_URL` to a disposable PostgreSQL test database. [GitHub Actions workflow](.github/workflows/verify.yaml)
 
+### Automated UI checks
+
+After `npm ci`, run `npm run check:ui`. On Windows the suite uses installed Microsoft Edge. If it is missing, install Edge first. On macOS or Linux, install the matching browser once with `npx playwright install chromium` (use `npx playwright install --with-deps chromium` on a fresh Linux runner).
+
+The command builds the current checkout and runs each check in a fresh browser context at 1280 × 850 and 390 × 850. It serves the production files directly to the browser and blocks API and external requests. The sample meeting provides all test data.
+
+- **Branch navigation** checks single-click exploration, child and grandchild visibility, Back, and double-click editing.
+- **Larger text** checks 50% growth for a map label and a control, icon containment, and page width.
+- **Map background and controls** compares rendered dot patterns across all four themes, then checks fullscreen, zoom, fit, and control placement.
+
+For a focused run, use `npm run check:ui -- --grep "branch navigation"`. Add `--project mobile-390` to test only the narrow viewport. A failed check reports its viewport and assertion. Screenshots and Playwright traces are written under `.cache/ui-checks/`; open a trace with `npx playwright show-trace <path-to-trace.zip>`.
+
 ## License
 
 [MIT](LICENSE)
