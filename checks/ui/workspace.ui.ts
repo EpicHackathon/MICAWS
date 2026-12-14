@@ -308,7 +308,7 @@ test('every format keeps cards and unrelated edges clear in overview and Show al
     await button(page, style).click();
     for (const full of [false, true]) {
       if (full) await button(page, 'Show all').click();
-      await expect.poll(() => page.locator('.react-flow').evaluate(el => {
+      await expect.poll(() => page.locator('.react-flow').evaluate((el, style) => {
         const cards = Array.from(el.querySelectorAll<HTMLElement>('.react-flow__node'), n => {
           const m = new DOMMatrix(n.style.transform);
           return { id: n.dataset.id, x: m.e, y: m.f, w: n.offsetWidth, h: n.offsetHeight };
@@ -329,6 +329,8 @@ test('every format keeps cards and unrelated edges clear in overview and Show al
           });
           for (let i = 1; i < points.length; i++) {
             const [a,b] = points.slice(i - 1, i + 1);
+            if (style !== 'Bubble' && Math.abs(a.x-b.x) > .01 && Math.abs(a.y-b.y) > .01)
+              return 'Diagonal connector in ' + style;
             const side = (u: typeof a, v: typeof a, w: typeof a) =>
               (v.x-u.x)*(w.y-u.y) - (v.y-u.y)*(w.x-u.x);
             for (const [c,d] of segments) {
@@ -346,7 +348,7 @@ test('every format keeps cards and unrelated edges clear in overview and Show al
           }
         }
         return 'clear';
-      }), { message: style + (full ? ' Show all' : ' overview') }).toBe('clear');
+      }, style), { message: style + (full ? ' Show all' : ' overview') }).toBe('clear');
       if (full) await button(page, 'Big picture').click();
     }
   }
@@ -506,4 +508,28 @@ test('Show all emphasizes the first two levels and keeps bubble descendants near
   await button(page, 'Bubble').click();
   const [r, p, c] = await Promise.all([root, first, second].map(centerOf));
   expect(Math.hypot(c.x-p.x, c.y-p.y)).toBeLessThan(Math.hypot(p.x-r.x, p.y-r.y));
+});
+
+test('a root previews a merge across the collision boundary and carries its branch on release', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Fullscreen').click();
+  page.once('dialog', dialog => dialog.accept('Destination'));
+  await button(page, 'New tree').click();
+  await button(page, 'Edit').click();
+  await button(page, 'Fit map').click();
+  const moving = topic(page, 'project');
+  const destination = page.locator('.react-flow__node').filter({ hasText: /^Destination$/ });
+  const from = await centerOf(moving), to = await centerOf(destination);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await expect(destination).toHaveClass(/drop-target/);
+  await expect(moving).toHaveClass(/shape-main/);
+  await page.mouse.up();
+  await expect(moving).toHaveClass(/shape-point/);
+  await button(page, 'Show all').click();
+  await expect(topic(page, 'openai-gpt')).toBeVisible();
+  await moving.dblclick();
+  await expect(page.getByLabel('Move to', { exact: true }).locator('option:checked')).toHaveText('Destination');
 });

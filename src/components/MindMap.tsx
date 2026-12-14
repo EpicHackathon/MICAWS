@@ -64,6 +64,18 @@ function RoutedEdge({ id, data }: { id: string; data?: Record<string, unknown> }
 }
 const edgeTypes = { routed: RoutedEdge };
 
+// Shared right-angle trunks follow the original Tree and Linear layouts.
+function branchSteps(source: Box, target: Box, style: MapStyle, indented: boolean): Position[] {
+  const a = { x: source.x + source.width / 2, y: source.y + source.height / 2 };
+  const b = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+  if (indented || style === 'linear') {
+    const gutter = indented ? Math.min(source.x, target.x) - 20 : (source.x + source.width + target.x) / 2;
+    return [a, { x: gutter, y: a.y }, { x: gutter, y: b.y }, b];
+  }
+  const gutter = (source.y + source.height + target.y) / 2;
+  return [a, { x: a.x, y: gutter }, { x: b.x, y: gutter }, b];
+}
+
 type Drop = { kind: 'insert'; slot: InsertSlot } | { kind: 'nest'; target: string } | { kind: 'detach' };
 const MIN_EDIT_DRAG_PX = 20;
 const DETACH_DRAG_PX = 48;
@@ -456,17 +468,12 @@ export default function MindMap({
       const a = boxes.get(edge.source)!, b = boxes.get(edge.target)!;
       const start = { x: a.x + a.width / 2, y: a.y + a.height / 2 };
       const end = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-      const preferred = [start, end];
-      if (mapStyle === 'linear') {
-        const x = (a.x + a.width + b.x) / 2;
-        preferred.splice(1, 0, { x, y: start.y }, { x, y: end.y });
-      } else if (mapStyle === 'tree') {
-        const y = (a.y + a.height + b.y) / 2;
-        preferred.splice(1, 0, { x: start.x, y }, { x: end.x, y });
+      if (mapStyle !== 'bubble') {
+        return { edge, points: branchSteps(a, b, mapStyle, compact && !rootIds.has(edge.source)) };
       }
       const group = groupOf.get(edge.source)!;
       const obstacles = Array.from(group.ids).filter(id => id !== edge.source && id !== edge.target).map(id => boxes.get(id)!);
-      const points = group.fallback ? [] : routeEdge(preferred, obstacles, group.paths);
+      const points = group.fallback ? [] : routeEdge([start, end], obstacles, group.paths);
       if (!points.length) group.fallback = true;
       group.paths.push(points);
       return { edge, points };
@@ -519,6 +526,11 @@ export default function MindMap({
 
   const drawnEdges = routes.map(({ edge, points }) => {
     const base = basePositions.get(edge.source)!, pos = positions.get(edge.source)!;
+    if (mapStyle !== 'bubble' && dragPos && (edge.source === dragPos.id || edge.target === dragPos.id)) {
+      const box = (id: string) => ({ ...(id === dragPos.id ? dragPos : positions.get(id)!), ...size.get(id)! });
+      const steps = branchSteps(box(edge.source), box(edge.target), mapStyle, compact && !rootIds.has(edge.source));
+      return { ...edge, type: 'routed', data: { path: steps.map((p,i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ') } };
+    }
     const path = points.map((p, i) => {
       const endpoint = i === 0 ? edge.source : i === points.length - 1 ? edge.target : null;
       const origin = endpoint && basePositions.get(endpoint);
@@ -544,7 +556,7 @@ export default function MindMap({
     const instance = flow.current;
     const pointer = 'changedTouches' in event ? event.changedTouches[0] : event;
     const rect = frame.current?.querySelector('.map-canvas')?.getBoundingClientRect();
-    if (!editMode || rootIds.has(node.id) || !pointer || !rect || !start || !instance) return null;
+    if (!editMode || !onEdit || !pointer || !rect || !start || !instance) return null;
     if (pointer.clientX < rect.left || pointer.clientX > rect.right || pointer.clientY < rect.top || pointer.clientY > rect.bottom) return null;
     const distance = Math.hypot(pointer.clientX - start.x, pointer.clientY - start.y);
     if (distance < MIN_EDIT_DRAG_PX) return null;
@@ -554,6 +566,11 @@ export default function MindMap({
     const boxes = nodes.map(n => ({ id: n.id, parent: n.parentId, ...positions.get(n.id)!, ...size.get(n.id)! }));
     const hit = boxes.find(box => box.id !== dragged.id && point.x >= box.x && point.x <= box.x + box.width
       && point.y >= box.y && point.y <= box.y + box.height);
+    // Test the pointer against the stationary root. The dragged tree itself
+    // stays outside its destination's footprint until the user releases it.
+    if (rootIds.has(dragged.id)) {
+      return hit && rootIds.has(hit.id) ? { kind: 'nest', target: hit.id } : null;
+    }
     const depth = (id: string) => {
       let level = 0;
       for (let n = allNodes.find(n => n.id === id); n?.parentId; n = allNodes.find(p => p.id === n!.parentId)) level++;
@@ -938,12 +955,13 @@ export default function MindMap({
         {editMode && (
             <div className="edit-hint" role="status" style={{ height: dragHintHeight, flexShrink: 0 }}>
               {drop?.kind === 'insert' ? `Insert ${drop.slot.after ? 'after' : 'before'} “${allNodes.find(n => n.id === drop.slot.target)?.label}”.`
+                : drop?.kind === 'nest' ? `Release to move inside “${allNodes.find(n => n.id === drop.target)?.label}”.`
                 : drop?.kind === 'detach' ? 'Release to create an independent tree.'
                 : editMessage
                 ? <span className="edit-error">{editMessage}</span>
                 : editNotice && moveConfirmed
                   ? <>{editNotice} {destination && allNodes.some(n => n.id === destination) && <button type="button" aria-description="Open the destination branch to see the moved topic." onClick={() => { cancelNavigation(); focusHistory.current.push(focusId); setFocusId(destination); setDestination(null); }}>Show destination</button>}</>
-                  : 'Click to highlight. Drag a root to arrange its tree. Drag a topic to an insertion bar to reorder, onto a box to nest, or well into empty space to detach. Double-click to edit.'}
+                  : 'Click to highlight. Drag a root to arrange its tree, or release over another root to merge. Drag a topic to an insertion bar to reorder, onto a box to nest, or well into empty space to detach. Double-click to edit.'}
               {onEditingChange && (
                 <div className="edit-paused">
                   Live map updates paused while you edit. Recording continues
