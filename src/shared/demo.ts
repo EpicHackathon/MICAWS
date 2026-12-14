@@ -123,5 +123,5 @@ export function getDemoState(segments: TranscriptSegment[], previousState: Meeti
   }
   let count;
   do { count = nodes.length; const ids = new Set(nodes.map(node => node.id)); nodes = nodes.filter(node => node.parentId === null || ids.has(node.parentId)); } while (nodes.length !== count);
-  return { nodes, edges: rebuildEdges(nodes), actionItems: nodes.length ? state.actionItems.filter(task => !(context.deletedTaskIds || []).includes(task.id)) : [] };
+  return { nodes, edges: rebuildEdges(nodes), actionItems: state.actionItems.filter(task => (nodes.length || task.id.startsWith('user-task-')) && !(context.deletedTaskIds || []).includes(task.id)) };
 }

@@ -137,7 +137,7 @@ export function deleteNode(state: MeetingState, id: string) {
   if (!node) return state;
   const gone = subtreeIds(state, id);
   const next = state.nodes.filter(n => !gone.has(n.id));
-  return { ...state, nodes: next, edges: rebuildEdges(next), actionItems: next.length ? state.actionItems : [] };
+  return { ...state, nodes: next, edges: rebuildEdges(next), actionItems: next.length ? state.actionItems : state.actionItems.filter(task => task.id.startsWith('user-task-')) };
 }
 
 export function diffMapItems<T extends { id: string }>(

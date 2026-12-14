@@ -79,6 +79,7 @@ export default function MeetingView({
   // Dev helper (only with ?dev in the web address): show the sample hackathon meeting instead of the live one.
   const [showSample, setShowSample] = useState(false);
   // The sample gets its own editable copy so people can practice moving/editing.
+  const [outlineFailure, setOutlineFailure] = useState<{ id: string } | null>(null);
   const [sampleState, setSampleState] = useState(mockMeeting);
   const state = showSample ? sampleState : liveState;
   // Hand edits from the map: the sample edits its copy; the live meeting goes through
@@ -106,7 +107,7 @@ export default function MeetingView({
                 </div>
             ) : (
                 <div className="mindmap-frame">
-                    <MindMap key={showSample ? "sample" : "meeting"} nodes={nodes} edges={edges} live={!showSample} onEdit={onEdit}
+                    <MindMap key={showSample ? "sample" : "meeting"} nodes={nodes} edges={edges} outlineFailure={outlineFailure} live={!showSample} onEdit={onEdit}
                       onSelectNode={onSelectNode
                         ? id => {
                             const node = nodes.find(n => n.id === id);
@@ -146,7 +147,7 @@ export default function MeetingView({
           {!transcriptHidden && <TranscriptPanel segments={segments} isRecording={isRecording} onSeek={onSeek} translations={translations} translationLanguage={translationLanguage} />}
         </aside>
       </div>
-      <MeetingOutline state={state} onEdit={onEdit}/>
+      <MeetingOutline state={state} onEdit={onEdit} onRejected={id => setOutlineFailure({ id })}/>
       <div className="meeting-result-cards">
         {/* End-of-meeting summary (appears after you stop recording, when the map has caught up) */}
         {!showSample && !hideSummary && (
@@ -176,6 +177,18 @@ export default function MeetingView({
         )}
         <section aria-label="Meeting action items" id="help-tasks" tabIndex={-1} className="meeting-action-card">
           <h2>Meeting action items ({actionItems.length})</h2>
+          {onEdit && <form className="manual-action" onSubmit={event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const text = String(new FormData(form).get('text') ?? '').trim();
+            if (!text) return;
+            const item = { id: 'user-task-' + crypto.randomUUID(), text };
+            onEdit(current => ({ ...current, actionItems: [...current.actionItems, item] }));
+            form.reset();
+          }}>
+            <label>New action item <input name="text" required pattern=".*\S.*"/></label>
+            <button type="submit" aria-description="Add this task to the meeting.">Add action item</button>
+          </form>}
           {actionItems.length ? <ul className="action-items">{actionItems.map(item => <li key={item.id}>{item.text}{taskEvidence?.(item)}
             {onEdit && <details><summary>Edit task</summary><form key={item.text} onSubmit={event => { event.preventDefault(); const text = String(new FormData(event.currentTarget).get('task') ?? '').trim(); if (text) onEdit(current => ({ ...current, actionItems: current.actionItems.map(task => task.id === item.id ? { ...task, text } : task) })); }}>
               <label>Task text <input name="task" defaultValue={item.text} required/></label><button aria-description="Apply the edited task wording." type="submit">Save task</button>

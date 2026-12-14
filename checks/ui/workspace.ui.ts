@@ -50,9 +50,9 @@ test('branch navigation — single-click explores, double-click edits only in Ed
 
   await button(page, 'Edit').click();
   await topic(page, 'stack').click();
-  await expectTopics(page, branch);
+  await expect(topic(page, 'stack')).toHaveClass(/edit-selected/);
+  await expectTopics(page, overview);
   await expect(editor).toHaveCount(0);
-  await button(page, '← Back').click();
   await topic(page, 'stack').dblclick();
   await expect(editor.getByLabel('Title', { exact: true })).toHaveValue('Tech Stack');
   await expectTopics(page, overview);
@@ -263,10 +263,10 @@ test('map dragging — short moves are harmless, gaps reorder topics and roots c
   await button(page, 'Done editing').click();
   await button(page, 'Fit map').click();
   const normalRoot = await centerOf(stack), normalChild = await centerOf(child);
-  await drag(stack, { x: normalRoot.x - 25, y: normalRoot.y - 44 });
+  await drag(stack, { x: normalRoot.x + 6, y: normalRoot.y + 44 });
   await page.mouse.up();
   const dy = (await centerOf(stack)).y - normalRoot.y;
-  expect(dy).toBeLessThan(-30);
+  expect(dy).toBeGreaterThan(30);
   expect(Math.abs((await centerOf(child)).y - normalChild.y - dy)).toBeLessThan(2);
 });
 
@@ -286,4 +286,224 @@ test('branch transition keeps the clicked topic anchored while the camera zooms'
     const end = await worldCenter();
     return Math.hypot(end.x - start.x, end.y - start.y);
   }, { message: 'Focusing must preserve the world-space center of the clicked topic' }).toBeLessThan(2);
+});
+
+test('manual action items can be created before the first topic and edited', async ({ page }) => {
+  const section = page.getByRole('region', { name: 'Meeting action items' });
+  await section.getByLabel('New action item').fill('Send minutes');
+  await button(page, 'Add action item').click();
+  await expect(section.getByRole('heading')).toHaveText('Meeting action items (1)');
+  await section.getByText('Edit task').click();
+  await section.getByLabel('Task text').fill('Send signed minutes');
+  await section.getByText('Save task').click();
+  await expect(section.getByRole('listitem')).toContainText('Send signed minutes');
+  await section.getByText('Delete task').click();
+  await expect(section.getByRole('heading')).toHaveText('Meeting action items (0)');
+});
+
+test('every format keeps cards and unrelated edges clear in overview and Show all', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  for (const style of ['Tree', 'Linear', 'Bubble']) {
+    await button(page, style).click();
+    for (const full of [false, true]) {
+      if (full) await button(page, 'Show all').click();
+      await expect.poll(() => page.locator('.react-flow').evaluate(el => {
+        const cards = Array.from(el.querySelectorAll<HTMLElement>('.react-flow__node'), n => {
+          const m = new DOMMatrix(n.style.transform);
+          return { id: n.dataset.id, x: m.e, y: m.f, w: n.offsetWidth, h: n.offsetHeight };
+        });
+        for (const [i, a] of cards.entries()) {
+          for (const b of cards.slice(i + 1)) {
+            if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h)
+              return [a.id, b.id].join(' overlaps ');
+          }
+        }
+        const paths = el.querySelectorAll<SVGPathElement>('.react-flow__edge-path');
+        if (paths.length !== cards.length - 1) return 'Missing edge';
+        const segments: { x: number; y: number }[][] = [];
+        for (const path of paths) {
+          const points = (path.getAttribute('d') ?? '').split(/[ML]/).filter(Boolean).map(pair => {
+            const [x,y] = pair.trim().split(/ +/).map(Number);
+            return { x, y };
+          });
+          for (let i = 1; i < points.length; i++) {
+            const [a,b] = points.slice(i - 1, i + 1);
+            const side = (u: typeof a, v: typeof a, w: typeof a) =>
+              (v.x-u.x)*(w.y-u.y) - (v.y-u.y)*(w.x-u.x);
+            for (const [c,d] of segments) {
+              if (side(a,b,c)*side(a,b,d) < -0.001 && side(c,d,a)*side(c,d,b) < -0.001)
+                return 'Crossing at ' + path.id;
+            }
+          }
+          points.slice(1).forEach((p, i) => segments.push([points[i], p]));
+          const length = path.getTotalLength();
+          const ends = [path.getPointAtLength(0), path.getPointAtLength(length)];
+          for (const card of cards) {
+            const inside = (p: DOMPoint) => p.x > card.x && p.x < card.x + card.w && p.y > card.y && p.y < card.y + card.h;
+            if (ends.some(inside)) continue;
+            for (let d = 0; d < length; d += 5) if (inside(path.getPointAtLength(d))) return card.id + ' intersects ' + path.id;
+          }
+        }
+        return 'clear';
+      }), { message: style + (full ? ' Show all' : ' overview') }).toBe('clear');
+      if (full) await button(page, 'Big picture').click();
+    }
+  }
+});
+
+test('refused edits identify the topic and preserve its title', async ({ page }) => {
+  await loadSample(page);
+  await button(page, 'Edit').click();
+  await topic(page, 'stack').dblclick();
+  await page.locator('.edit-panel').getByLabel('Title', { exact: true }).fill('   ');
+  await page.locator('.edit-panel').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(topic(page, 'stack')).toHaveClass(/edit-failed/);
+  await expect(page.locator('.edit-error')).toContainText('empty');
+  await expect(topic(page, 'stack')).toContainText('Tech Stack');
+});
+
+test('bubble orbit preserves radius and siblings, and edges follow root dragging', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Fullscreen').click();
+  await button(page, 'Bubble').click();
+  const root = topic(page, 'project'), stack = topic(page, 'stack'), fixed = topic(page, 'data');
+  await expect(root).toBeVisible();
+  const parent = await centerOf(root), start = await centerOf(stack), other = await centerOf(fixed);
+  const dx = start.x - parent.x, dy = start.y - parent.y;
+  const angle = .16;
+  const goal = { x: parent.x + dx*Math.cos(angle)-dy*Math.sin(angle), y: parent.y+dx*Math.sin(angle)+dy*Math.cos(angle) };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(goal.x, goal.y, { steps: 8 });
+  await page.mouse.up();
+  const finish = await centerOf(stack), fixedEnd = await centerOf(fixed);
+  expect(Math.hypot(finish.x-goal.x, finish.y-goal.y), JSON.stringify({ parent, start, goal, finish })).toBeLessThan(3);
+  expect(Math.hypot(fixedEnd.x-other.x, fixedEnd.y-other.y)).toBeLessThan(1);
+  await page.mouse.move(parent.x, parent.y);
+  await page.mouse.down();
+  await page.mouse.move(parent.x + 24, parent.y + 18, { steps: 4 });
+  const edge = page.locator('.react-flow__edge-path').filter({ visible: true }).first();
+  const endpoints = await edge.evaluate(el => {
+    const path = el as SVGPathElement, matrix = path.getScreenCTM()!;
+    return [0, path.getTotalLength()].map(d => {
+      const p = path.getPointAtLength(d).matrixTransform(matrix);
+      return { x: p.x, y: p.y };
+    });
+  });
+  const rootDrag = await centerOf(root);
+  expect(Math.hypot(rootDrag.x-parent.x, rootDrag.y-parent.y)).toBeGreaterThan(12);
+  expect(Math.hypot(rootDrag.x-endpoints[0].x, rootDrag.y-endpoints[0].y)).toBeLessThan(1.5);
+  await page.mouse.up();
+  await stack.click();
+  await expect(stack).toHaveClass(/is-focus/);
+  await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
+  await expect(root).toBeVisible();
+});
+
+test('a cross-parent insertion adopts the highlighted slot in Show all', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Fullscreen').click();
+  await button(page, 'Show all').click();
+  await button(page, 'Edit').click();
+  const moved = topic(page, 'stack-flow'), target = topic(page, 'data-output');
+  const from = await centerOf(moved), to = (await target.boundingBox())!;
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width/2, to.y + 1, { steps: 12 });
+  await expect(page.locator('.map-insert-marker')).toBeVisible();
+  await page.mouse.up();
+  await moved.dblclick();
+  await expect(page.getByLabel('Move to', { exact: true })).toHaveValue('data');
+});
+
+for (const preference of ['system', 'workspace']) test('reduced motion fits the focused branch before its first visible frame — ' + preference, async ({ page }) => {
+  if (preference === 'system') await page.emulateMedia({ reducedMotion: 'reduce' });
+  else {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.locator('.accessibility-tools summary').click();
+    await page.getByRole('checkbox', { name: 'Reduce motion' }).check();
+    await page.locator('.accessibility-tools summary').click();
+  }
+  await loadSample(page);
+  const stack = topic(page, 'stack');
+  await expect(stack).toBeVisible();
+  const frames = await stack.evaluate(async el => {
+    (el as HTMLElement).click();
+    const frames: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      await new Promise(requestAnimationFrame);
+      if (document.querySelector('.is-focus')) frames.push(getComputedStyle(document.querySelector('.react-flow__viewport')!).transform);
+    }
+    return frames;
+  });
+  expect(frames.length).toBeGreaterThan(3);
+  expect([...new Set(frames)], 'Camera transforms after focus').toHaveLength(1);
+});
+
+test('the five-level limit highlights the parent and leaves its branch intact', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Fullscreen').click();
+  await button(page, 'Show all').click();
+  await button(page, 'Edit').click();
+  await topic(page, 'openai-gpt').dblclick();
+  const editor = page.locator('.edit-panel');
+  await editor.getByLabel(/Add a topic inside/).fill('Level five');
+  await editor.getByRole('button', { name: 'Add', exact: true }).click();
+  await button(page, 'Close').click();
+  const fifth = page.locator('.react-flow__node').filter({ hasText: 'Level five' });
+  await fifth.dblclick();
+  await editor.getByLabel(/Add a topic inside/).fill('Too deep');
+  await editor.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(fifth).toHaveClass(/edit-failed/);
+  await expect(page.locator('.edit-error')).toContainText('5 levels');
+  await expect(page.locator('.react-flow__node').filter({ hasText: 'Too deep' })).toHaveCount(0);
+});
+
+test('dragging one tree onto another keeps the stationary tree in place', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Fullscreen').click();
+  await button(page, 'Bubble').click();
+  page.once('dialog', dialog => dialog.accept('Independent'));
+  await button(page, 'New tree').click();
+  const moving = page.locator('.react-flow__node').filter({ hasText: 'Independent' });
+  await expect(moving).toBeVisible();
+  await button(page, 'Fit map').click();
+  const fixed = topic(page, 'project');
+  const start = await centerOf(moving), target = await centerOf(fixed);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 12 });
+  await page.mouse.up();
+  const end = await centerOf(moving), still = await centerOf(fixed);
+  expect(Math.hypot(still.x-target.x, still.y-target.y)).toBeLessThan(1);
+  expect(Math.hypot(end.x-target.x,end.y-target.y)).toBeLessThan(Math.hypot(start.x-target.x,start.y-target.y));
+  const overlaps = await moving.evaluate(el => {
+    const a = el.getBoundingClientRect();
+    return Array.from(document.querySelectorAll('.react-flow__node')).filter(n => n !== el).some(n => {
+      const b = n.getBoundingClientRect();
+      return a.x < b.right && a.right > b.x && a.y < b.bottom && a.bottom > b.y;
+    });
+  });
+  expect(overlaps).toBe(false);
+});
+
+test('Show all emphasizes the first two levels and keeps bubble descendants near their parent', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  const root = topic(page, 'project'), first = topic(page, 'stack'), second = topic(page, 'stack-openai');
+  const overview = [await fontSize(root), await fontSize(first)];
+  await button(page, 'Show all').click();
+  expect(await fontSize(root)).toBeGreaterThan(overview[0]);
+  expect(await fontSize(first)).toBeGreaterThan(overview[1]);
+  const widths = await Promise.all([root, first, second].map(node => node.evaluate(el => (el as HTMLElement).offsetWidth)));
+  expect(widths[0]).toBeGreaterThan(widths[1]);
+  expect(widths[1]).toBeGreaterThan(widths[2]);
+  await button(page, 'Bubble').click();
+  const [r, p, c] = await Promise.all([root, first, second].map(centerOf));
+  expect(Math.hypot(c.x-p.x, c.y-p.y)).toBeLessThan(Math.hypot(p.x-r.x, p.y-r.y));
 });

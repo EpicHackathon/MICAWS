@@ -515,3 +515,17 @@
   pointer-events: none;
 }
 .mindmap .branch-leaving { pointer-events: none; }
+
+.manual-action { display: flex; align-items: end; gap: .5rem; flex-wrap: wrap; margin-block: .75rem; }
+.manual-action label { display: grid; gap: .25rem; }
+.mindmap .shape-main.react-flow__node { font-size: 1.24rem; }
+.mindmap .shape-point.react-flow__node { font-size: 1rem; }
+.mindmap[data-show-all=true] .shape-main { font-size: 1.42rem; }
+.mindmap[data-show-all=true] .shape-point { font-size: 1.12rem; }
+.mindmap .react-flow__node.edit-failed { outline: 4px solid #ce353d; outline-offset: 2px; }
+.failure-0 { animation: rejected-even .48s ease-out 2; }
+.failure-1 { animation: rejected-odd .48s ease-out 2; }
+@keyframes rejected-even { 50% { outline-offset: 7px; } }
+@keyframes rejected-odd { 50% { outline-offset: 7px; } }
+@media (prefers-reduced-motion: reduce) { .mindmap .edit-failed { animation: none; } }
+html[data-a11y-reducemotion=true] .mindmap .edit-failed { animation: none; }

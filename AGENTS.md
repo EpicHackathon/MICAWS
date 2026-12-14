@@ -8,5 +8,5 @@
 - With future edits, keep the in-page instructions and README aligned with actual behavior; update affected guidance in the same change.
 - For future suggestions and edits, review foreseeable pitfalls and feature interactions, address relevant risks with safeguards and focused validation, and report unresolved limitations. Preserve the agreed scope rather than silently implementing other queued work.
 
-- Ask for clarification when the intended behavior or appearance is uncertain.
+- Ask for clarification when the intended behavior or appearance is uncertain, including small ambiguities.
 - For requested changes, identify the observable outcome and run checks that exercise it. Add a focused regression check when it will catch a meaningful failure that existing checks miss. Use the browser suite for user-facing interactions and appearance.

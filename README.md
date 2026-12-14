@@ -99,10 +99,12 @@ The build type-checks the application and server before bundling the UI. To incl
 
 After `npm ci`, run `npm run check:ui`. On Windows the suite uses installed Microsoft Edge. If it is missing, install Edge first. On macOS or Linux, install the matching browser once with `npx playwright install chromium` (use `npx playwright install --with-deps chromium` on a fresh Linux runner).
 
-The command builds the current checkout and runs each check in a fresh browser context at 1280 × 850 and 390 × 850. It serves the production files directly to the browser and blocks API and external requests. The sample meeting provides all test data.
+The command builds the current checkout and runs each check in a fresh browser context at 1280 × 850 and 390 × 850. It serves the production files directly to the browser and blocks API and external requests. Checks use the sample meeting and an empty local meeting.
 
 - **Branch navigation** checks single-click exploration, child and grandchild visibility, Back, and double-click editing.
-- **Map dragging and transitions** check small-drag protection, insertion markers, branch order, detachment, whole-tree movement, and the clicked topic’s position during focus.
+- **Map dragging and transitions** check small-drag protection, insertion markers, same-level and cross-parent insertion, detachment, whole-tree movement, bubble orbiting, and camera stability during focus.
+- **Layout geometry** checks card separation and edge crossings in every format, including Show all.
+- **Manual edits** check action-item creation and editing, rejected wording, and the five-level limit.
 - **Larger text** checks 50% growth for a map label and a control, icon containment, and page width.
 - **Map background and controls** compares rendered dot patterns across all four themes, then checks fullscreen, zoom, fit, and control placement.
 
@@ -133,7 +135,7 @@ in this browser; if storage is blocked, they still work for the current visit.
 Reset reading preferences does not reset your meeting. Device reduced-motion
 settings remain respected. Use map zoom or the accessible outline for map text. Hover over a workspace button or focus it with Tab for a short description.
 
-Single-click a topic with children to zoom into its branch. In Edit mode, double-click a topic to open its editor. Drag a root in either mode to arrange its whole tree in the overview. In Edit, drop a topic at the insertion bar to reorder siblings, or onto the center of another topic to nest it. To start a new tree, drag well clear of its original box and release when the independent-tree hint appears. The outline also offers Move earlier and Move later. Show destination reveals a moved topic in a hidden branch. Zoom and fit controls are in the lower left. Fullscreen gives the graph more room.
+Click a topic with children to zoom into its branch. Click the background to return. In Edit mode, one click highlights a topic and a double-click opens its editor. A red outline and a message identify a refused edit. In Bubble view, drag a child around its parent outside Edit mode to arrange its branch. Drag a root in either mode to arrange its whole tree in the overview. In Edit, drop a topic at the insertion bar to reorder that level. Inserting beside a topic under another parent moves the branch to that parent. Drop onto the center of another topic to nest it. To start a new tree, drag well clear of its original box and release when the independent-tree hint appears. The outline also offers Move earlier and Move later. Use New action item below the map to enter a task. Show destination reveals a moved topic in a hidden branch. Zoom and fit controls are in the lower left. Fullscreen gives the graph more room.
 
 Press Tab from the start of the page for skip links to available workspace
 sections. Links move keyboard focus and reveal collapsed panels. Transcript

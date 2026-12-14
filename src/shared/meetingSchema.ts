@@ -29,7 +29,7 @@ export const meetingSchema = stateShape.superRefine((state, ctx) => {
   const roots = state.nodes.filter(node => node.parentId === null);
   // Before meaningful speech, the complete meeting state may be empty.
   if (state.nodes.length && !roots.length) issue(['nodes'], 'Expected at least one tree root');
-  if (!state.nodes.length && state.actionItems.length) issue(['actionItems'], 'Tasks require a meeting root');
+  if (!state.nodes.length && state.actionItems.some(task => !task.id.startsWith('user-task-'))) issue(['actionItems'], 'Tasks require a meeting root');
 
   state.nodes.forEach((node, index) => {
     if ((node.parentId === null) !== (node.importance === 5)) {
