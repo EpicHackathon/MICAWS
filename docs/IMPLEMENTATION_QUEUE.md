@@ -24,6 +24,7 @@ Improve the meeting currently open. Keep these features independent of accounts,
 
 ## Queued features
 
+- [ ] **Animate node rearrangements.** When a node changes position within the same level of a tree, animate the moved node and the neighbors that shift to make room. Apply the new positions instantly when reduced motion is enabled.
 - [ ] **Undo/redo for manual edits.** Recover from accidental map edits and deletions within the current session. Preserve newer transcript input and unrelated AI updates; do not introduce a saved-history system.
 - [ ] **Map navigation.** Search for a topic, highlight its branch, collapse branches, and focus on one tree. Preserve the underlying meeting content and provide keyboard-accessible controls.
 - [ ] **Context-aware transcript correction.** Dynamically correct likely recognition errors using surrounding speech, including later segments, while preserving the original transcription. See the safeguards and validation below before implementation.
