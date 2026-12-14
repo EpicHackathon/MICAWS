@@ -564,13 +564,12 @@ export default function MindMap({
     const dragged = nodes.find(n => n.id === node.id);
     if (!dragged) return null;
     const boxes = nodes.map(n => ({ id: n.id, parent: n.parentId, ...positions.get(n.id)!, ...size.get(n.id)! }));
-    const hit = boxes.find(box => box.id !== dragged.id && point.x >= box.x && point.x <= box.x + box.width
+    // A root moves its entire visible tree. Only stationary cards in other
+    // trees are destinations, even when the pointer is over the moving branch.
+    const movingBranch = rootIds.has(dragged.id) ? trees.find(tree => tree.has(dragged.id)) : undefined;
+    const hit = boxes.find(box => box.id !== dragged.id && !movingBranch?.has(box.id) && point.x >= box.x && point.x <= box.x + box.width
       && point.y >= box.y && point.y <= box.y + box.height);
-    // Test the pointer against the stationary root. The dragged tree itself
-    // stays outside its destination's footprint until the user releases it.
-    if (rootIds.has(dragged.id)) {
-      return hit && rootIds.has(hit.id) ? { kind: 'nest', target: hit.id } : null;
-    }
+    if (rootIds.has(dragged.id)) return hit ? { kind: 'nest', target: hit.id } : null;
     const depth = (id: string) => {
       let level = 0;
       for (let n = allNodes.find(n => n.id === id); n?.parentId; n = allNodes.find(p => p.id === n!.parentId)) level++;
@@ -961,7 +960,7 @@ export default function MindMap({
                 ? <span className="edit-error">{editMessage}</span>
                 : editNotice && moveConfirmed
                   ? <>{editNotice} {destination && allNodes.some(n => n.id === destination) && <button type="button" aria-description="Open the destination branch to see the moved topic." onClick={() => { cancelNavigation(); focusHistory.current.push(focusId); setFocusId(destination); setDestination(null); }}>Show destination</button>}</>
-                  : 'Click to highlight. Drag a root to arrange its tree, or release over another root to merge. Drag a topic to an insertion bar to reorder, onto a box to nest, or well into empty space to detach. Double-click to edit.'}
+                  : 'Click to highlight. Drag a root to arrange its tree, or release over any topic in another tree to merge. Drag a topic to an insertion bar to reorder, onto a box to nest, or well into empty space to detach. Double-click to edit.'}
               {onEditingChange && (
                 <div className="edit-paused">
                   Live map updates paused while you edit. Recording continues

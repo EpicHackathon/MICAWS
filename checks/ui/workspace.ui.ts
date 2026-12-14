@@ -533,3 +533,46 @@ test('a root previews a merge across the collision boundary and carries its bran
   await moving.dblclick();
   await expect(page.getByLabel('Move to', { exact: true }).locator('option:checked')).toHaveText('Destination');
 });
+
+test('merging a root into a non-root topic preserves its descendants and enforces the depth limit', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Fullscreen').click();
+  page.once('dialog', dialog => dialog.accept('Delivery'));
+  await button(page, 'New tree').click();
+  await button(page, 'Edit').click();
+  const newRoot = page.locator('.react-flow__node').filter({ hasText: /^Delivery$/ });
+  const deliveryId = (await newRoot.getAttribute('data-id'))!;
+  const delivery = topic(page, deliveryId);
+  await delivery.dblclick();
+  const editor = page.locator('.edit-panel');
+  await editor.getByLabel(/Add a topic inside/).fill('Handoff');
+  await editor.getByRole('button', { name: 'Add', exact: true }).click();
+  await button(page, 'Close').click();
+  const handoffId = (await page.locator('.react-flow__node').filter({ hasText: /^Handoff$/ }).getAttribute('data-id'))!;
+
+  async function merge(from: Locator, into: Locator) {
+    await button(page, 'Fit map').click();
+    const a = await centerOf(from), b = await centerOf(into);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 12 });
+    await expect(into).toHaveClass(/drop-target/);
+    await page.mouse.up();
+  }
+
+  const project = topic(page, 'project');
+  await merge(project, topic(page, handoffId));
+  await expect(project).toHaveClass(/edit-failed/);
+  await expect(page.locator('.edit-error')).toContainText('5 levels');
+  await expect(page.locator('.shape-main')).toHaveCount(2);
+
+  await merge(delivery, topic(page, 'stack'));
+  await expect(page.locator('.shape-main')).toHaveCount(1);
+  await button(page, 'Show destination').click();
+  await delivery.dblclick();
+  await expect(page.getByLabel('Move to', { exact: true })).toHaveValue('stack');
+  await button(page, 'Close').click();
+  await topic(page, handoffId).dblclick();
+  await expect(page.getByLabel('Move to', { exact: true })).toHaveValue(deliveryId);
+});
