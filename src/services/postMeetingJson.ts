@@ -22,7 +22,7 @@ export async function postMeetingJson(
     const message = typeof body?.error === 'string'
       ? body.error
       : `${messages.failure} (HTTP ${response.status}).`;
-    throw Object.assign(new Error(message), { status: response.status });
+    throw Object.assign(new Error(message), { status: response.status, retryable: body?.retryable });
   }
   return body;
 }

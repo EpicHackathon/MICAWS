@@ -21,7 +21,7 @@ export async function processTranscript(
     ...(options.historicalContext ? { historicalContext: options.historicalContext } : {}),
     ...(options.reassessment ? { reassessment: true } : {}),
   });
-  if (!input.success) throw new Error('Invalid transcript or meeting state. Check the segment format.');
+  if (!input.success) throw Object.assign(new Error('Invalid transcript or meeting state. Check the segment format.'), { retryable: false });
   if (!newSegments.some(segment => segment.text.trim()) && !input.data.reassessment) {
     return input.data.previousState;
   }

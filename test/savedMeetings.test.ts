@@ -197,6 +197,8 @@ test("browser sessions expire, reject tampering, and cannot cross meeting/role b
 test("encrypted pending changes recover after reload without plaintext or cross-meeting access", async () => {
   const entries = new Map();
   const storage = {
+    get length() { return entries.size; },
+    key: i => [...entries.keys()][i],
     getItem: (k) => entries.get(k),
     setItem: (k, v) => entries.set(k, v),
     removeItem: (k) => entries.delete(k),
@@ -206,7 +208,7 @@ test("encrypted pending changes recover after reload without plaintext or cross-
   const id = randomUUID();
   const key = auth.recoveryKey(p, id);
   const vault = await draftVault(key, storage);
-  const pending = { revision: 1, command: command([segment()]) };
+  const pending = { key: randomUUID(), revision: 1, command: command([segment()]) };
   await vault.save(id, pending);
   assert.ok(![...entries.values()][0].includes("Friday"));
   assert.deepEqual(await (await draftVault(key, storage)).read(id), pending);
@@ -215,7 +217,16 @@ test("encrypted pending changes recover after reload without plaintext or cross-
       id,
     ),
   );
-  vault.clear(id);
+  const secondTab = await draftVault(key, storage);
+  const second = { ...pending, key: randomUUID() };
+  await secondTab.save(id, second);
+  vault.clear(id, pending.key);
+  assert.deepEqual(await secondTab.read(id), second, "Finishing A preserves B");
+  const previous = entries.get(`micaws-draft:${id}:${second.key}`);
+  secondTab.clear(id, second.key);
+  entries.set(`micaws-draft:${id}`, previous);
+  assert.deepEqual(await vault.read(id), second, "Legacy draft can be recovered");
+  vault.clear(id, second.key);
   assert.equal(await vault.read(id), null);
 });
 

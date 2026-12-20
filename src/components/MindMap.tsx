@@ -294,6 +294,7 @@ export default function MindMap({
   }, [failed]);
   const [angles, setAngles] = useState<Record<string, number>>({});
   const [movingTree, setMovingTree] = useState<string | null>(null);
+  const [openedNode, setOpenedNode] = useState<MeetingNode | null>(null);
   const [draft, setDraft] = useState({ label: '', summary: '' });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dragPos, setDragPos] = useState<(Position & { id: string }) | null>(null);           // { id, x, y } while dragging
@@ -705,6 +706,7 @@ export default function MindMap({
   function openEditor(node: MeetingNode) {
     selectEdit(node.id);
     setEditingId(node.id);
+    setOpenedNode(node);
     setDraft({ label: node.label, summary: node.summary });
     setConfirmDelete(false);
     setEditMessage(null);
@@ -720,6 +722,8 @@ export default function MindMap({
     }
   }
   const editingNode = editMode ? allNodes.find(node => node.id === editingId) : null;
+  const changedElsewhere = editingNode && openedNode && (editingNode.label !== openedNode.label ||
+    editingNode.summary !== openedNode.summary || editingNode.parentId !== openedNode.parentId);
   const editingBranchSize = editingNode ? subtreeIds({ nodes: allNodes, edges: allEdges, actionItems: [] }, editingNode.id).size - 1 : 0;
 
   const flowNodes = nodes.map(node => {
@@ -976,9 +980,17 @@ export default function MindMap({
               aria-label={'Edit ' + editingNode.label}
               onSubmit={event => {
                 event.preventDefault();
-                tryEdit(state => editNode(state, editingNode.id, draft));
+                if (changedElsewhere || !onEdit) return;
+                if (tryEdit(state => editNode(state, editingNode.id, draft))) {
+                  setOpenedNode({ ...editingNode, label: draft.label.trim(), summary: draft.summary.trim() });
+                }
               }}
             >
+              {changedElsewhere && onEdit && <div role="alert">
+                This topic changed while you were editing. Copy any wording you want to keep before reloading.
+                <p>{editingNode.label} — {editingNode.summary}</p>
+                <button type="button" onClick={() => openEditor(editingNode)}>Reload latest topic</button>
+              </div>}
               <label htmlFor="edit-node-title">Title</label>
               <input
                 id="edit-node-title"
@@ -994,7 +1006,7 @@ export default function MindMap({
               />
               {!confirmDelete ? (
                 <div className="edit-actions">
-                  <button type="submit" aria-description="Apply the edited title and summary." className="edit-save">Save</button>
+                  <button type="submit" disabled={!!changedElsewhere || !onEdit} aria-description="Apply the edited title and summary." className="edit-save">Save</button>
                   <button type="button" className="edit-delete" aria-description="Review which topics would be removed." onClick={() => setConfirmDelete(true)}>Delete</button>
                   <button type="button" aria-description="Close this editor." onClick={() => setEditingId(null)}>Close</button>
                 </div>

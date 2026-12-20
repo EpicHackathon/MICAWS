@@ -48,7 +48,6 @@ export function MeetingResults({ segments, isRecording, clearTranscript, onManua
   const [materials, setMaterials] = useState<MeetingMaterial[]>([]);
   const [outputLanguage, setOutputLanguage] = useState('English');
   const processor = useMeetingProcessor(segments, isRecording, undefined, { paused: editingMap, materials, outputLanguage });
-  // Failed transcription / AI updates retry by themselves (no retry button needed).
   const { state, error, isProcessing, reset } = processor;
   // End-of-meeting summary: written once recording has stopped and the mind map has caught up.
   const summaryReady = !isRecording && !captureBusy && !isProcessing && !editingMap && processor.pendingCount === 0;
@@ -70,7 +69,8 @@ export function MeetingResults({ segments, isRecording, clearTranscript, onManua
         <button aria-description="Clear the current live session and start again." className="btn-ghost" onClick={resetMeeting}>Reset session</button>
       </div>
 
-      {error && <p role="alert" className="error-message">Error: {error}</p>}
+      {error && <p role="alert" className="error-message">Error: {error} {processor.retryPaused && <button type="button" disabled={editingMap}
+        onClick={processor.retryMap} aria-description="Process the pending transcript and map edits again.">Retry map</button>}</p>}
 
       <MeetingView
         key={'view-' + viewVersion}

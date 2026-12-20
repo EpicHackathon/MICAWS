@@ -12,6 +12,10 @@ export async function draftVault(keyText: string, storage = localStorage) {
     false,
     ["encrypt", "decrypt"],
   );
+  const prefix = (id: string) => `micaws-draft:${id}`;
+  const slot = (id: string, commandKey: string) => `${prefix(id)}:${commandKey}`;
+  // Older versions stored one encrypted command at the meeting key.
+  const legacy = new Map<string, { key: string; raw: string }>();
   return {
     async save(id: string, draft: PendingChange) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -21,7 +25,7 @@ export async function draftVault(keyText: string, storage = localStorage) {
         new TextEncoder().encode(JSON.stringify(draft)),
       );
       storage.setItem(
-        `micaws-draft:${id}`,
+        slot(id, draft.key),
         JSON.stringify({
           iv: encode(iv),
           data: encode(new Uint8Array(encrypted)),
@@ -29,10 +33,15 @@ export async function draftVault(keyText: string, storage = localStorage) {
       );
     },
     async read(id: string): Promise<PendingChange | null> {
-      const saved = storage.getItem(`micaws-draft:${id}`);
+      const old = storage.getItem(prefix(id));
+      let saved = old;
+      for (let i = 0; !saved && i < storage.length; i++) {
+        const name = storage.key(i);
+        if (name?.startsWith(prefix(id) + ":")) saved = storage.getItem(name);
+      }
       if (!saved) return null;
       const { iv, data } = JSON.parse(saved);
-      return JSON.parse(
+      const pending: PendingChange = JSON.parse(
         new TextDecoder().decode(
           await crypto.subtle.decrypt(
             {
@@ -45,9 +54,16 @@ export async function draftVault(keyText: string, storage = localStorage) {
           ),
         ),
       );
+      if (old) legacy.set(id, { key: pending.key, raw: old });
+      return pending;
     },
-    clear(id: string) {
-      storage.removeItem(`micaws-draft:${id}`);
+    clear(id: string, commandKey: string) {
+      storage.removeItem(slot(id, commandKey));
+      const previous = legacy.get(id);
+      if (previous?.key === commandKey && storage.getItem(prefix(id)) === previous.raw) {
+        storage.removeItem(prefix(id));
+        legacy.delete(id);
+      }
     },
   };
 }

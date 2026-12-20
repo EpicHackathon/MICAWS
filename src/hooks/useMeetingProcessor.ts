@@ -7,7 +7,7 @@ type InternalMeeting = {
   state: MeetingState; cursor: number; request: AbortController | null;
   corrected: Map<number, string>; editableSummaries: Set<string>; editRevision: number; processedRevision: number; failures: number;
   retryTimer: ReturnType<typeof setTimeout> | null; locked: Set<string>;
-  lastCallAt: number; lastReassessmentAt: number | null; limited: boolean;
+  lastCallAt: number; lastReassessmentAt: number | null; blocked: boolean;
   deletedNodes: Map<string, { id: string; label: string; summary: string }>;
   deletedTaskIds: Set<string>; lockedTaskIds: Set<string>; dirty: boolean;
 };
@@ -15,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { processTranscript } from '../services/processTranscript.js';
 import { emptyMeetingState } from '../shared/meetingSchema.js';
 
-// A failed AI map update retries by itself: wait 1s, then 2s, 4s... (then every 30s) until it works.
+// Bound automatic retries so a broken provider cannot consume quota indefinitely.
 // (exported as one object so tests can shrink the waits)
 export const processorTiming = {
   retryDelays: [1000, 2000, 4000, 8000, 15000, 30000],
@@ -28,7 +28,7 @@ export const processorTiming = {
 // locked: ids of topics people edited by hand; sent with every update so the AI leaves them alone.
 const freshMeeting = (): InternalMeeting => ({
   state: emptyMeetingState, cursor: 0, request: null, corrected: new Map(), editableSummaries: new Set(), editRevision: 0, processedRevision: 0, failures: 0, retryTimer: null,
-  locked: new Set(), lastCallAt: 0, lastReassessmentAt: null, limited: false,
+  locked: new Set(), lastCallAt: 0, lastReassessmentAt: null, blocked: false,
   deletedNodes: new Map(), deletedTaskIds: new Set(), lockedTaskIds: new Set(), dirty: false,
 });
 
@@ -112,6 +112,8 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
       const current = meeting.current;
       current.request?.abort();
       current.request = null;
+      current.blocked = false;
+      current.failures = 0;
       current.dirty = true;
       setIsProcessing(false);
       setRevision(value => value + 1);
@@ -122,7 +124,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
     const current = meeting.current;
     const end = latest.current.segments.length;
     if (latest.current.paused) return;   // map is being edited: notes wait, nothing is lost
-    if (current.request) return;
+    if (current.request || current.blocked) return;
     const hasPending = end > current.cursor;
     const historicalContext = selectHistoricalContext(latest.current.segments, current.cursor);
     const reassessment = current.dirty || current.state.nodes.length > 0
@@ -130,7 +132,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
       && current.lastReassessmentAt !== null
       && Date.now() - current.lastReassessmentAt >= processorTiming.reassessmentIntervalMs;
     if (!hasPending && !reassessment) return;
-    if (current.retryTimer && current.limited) return;   // waiting out Gemini's limit: don't call early
+    if (current.retryTimer && current.failures > 0) return;   // Respect the scheduled backoff.
 
     // While recording, space calls out; the lines wait and go in the next call (nothing is lost).
     const sinceLast = Date.now() - current.lastCallAt;
@@ -144,7 +146,6 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
 
     if (current.retryTimer !== null) clearTimeout(current.retryTimer);   // running now, so a scheduled retry isn't needed
     current.retryTimer = null;
-    current.limited = false;
     current.lastCallAt = Date.now();
     const controller = new AbortController();
     current.request = controller;
@@ -188,11 +189,20 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
     } catch (cause) {
       if (meeting.current === current && current.request === controller && !controller.signal.aborted) {
         // Nothing is lost (the cursor didn't move): try the same lines again after a pause.
-        const limited = typeof cause === 'object' && cause !== null && 'status' in cause && cause.status === 429;
+        const failure = cause as { status?: number; retryable?: boolean } | null;
+        const status = failure?.status;
+        const permanent = failure?.retryable === false ||
+          (status !== undefined && status >= 400 && status < 500 && ![408, 425, 429].includes(status));
+        if (permanent || current.failures >= processorTiming.retryDelays.length) {
+          current.blocked = true;
+          const message = cause instanceof Error ? cause.message : 'Processing failed.';
+          setError(message + ' Automatic retries paused. Your input is pending. Fix the issue and retry the map.');
+          return;
+        }
+        const limited = status === 429;
         const delays = limited ? processorTiming.limitDelays : processorTiming.retryDelays;
         const delay = delays[Math.min(current.failures, delays.length - 1)];
         current.failures += 1;
-        current.limited = limited;
         setError(limited
           ? `Gemini's usage limit was reached. Nothing is lost: the map catches up automatically in ${Math.round(delay / 1000)}s.`
           : `${cause instanceof Error ? cause.message : String(cause) || 'Processing failed.'} Retrying automatically in ${Math.round(delay / 1000)}s.`);
@@ -247,6 +257,8 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
     current.request?.abort();
     current.request = null;
     current.dirty = true;
+    current.blocked = false;
+    current.failures = 0;
     current.state = next;
     setState(next);
     setIsProcessing(false);
@@ -281,6 +293,14 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
   // Transcript lines said but not yet on the map (shown while editing pauses updates).
   const pendingCount = Math.max(0, segments.length - meeting.current.cursor) + (meeting.current.dirty || changedIndices.length ? 1 : 0);
 
-  return { setSummaryEditable, editableSummaries: meeting.current.editableSummaries, editRevision: meeting.current.editRevision, processedRevision: meeting.current.processedRevision, state, isProcessing, error, processPending, reset, applyEdit, pendingCount,
+  function retryMap() {
+    const current = meeting.current;
+    if (!current.blocked) return;
+    current.blocked = false;
+    current.failures = 0;
+    setError(null);
+    void processPending();
+  }
+  return { retryMap, retryPaused: meeting.current.blocked, setSummaryEditable, editableSummaries: meeting.current.editableSummaries, editRevision: meeting.current.editRevision, processedRevision: meeting.current.processedRevision, state, isProcessing, error, processPending, reset, applyEdit, pendingCount,
     context: { materials, outputLanguage, deletedNodes: [...meeting.current.deletedNodes.values()], deletedTaskIds: [...meeting.current.deletedTaskIds], lockedTaskIds: [...meeting.current.lockedTaskIds] } };
 }

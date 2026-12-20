@@ -49,6 +49,7 @@ export default function SavedWorkspace() {
   const [meetings, setMeetings] = useState<MeetingListItem[]>([]);
   const [meeting, setMeeting] = useState<WorkspaceMeeting | null>(null);
   const [saving, setSaving] = useState(false);
+  const [memoryOnly, setMemoryOnly] = useState(false);
   const [draft, setDraft] = useState<PendingChange | null>(null);
   const [source, setSource] = useState<SavedSegment | null>(null);
   const [query, setQuery] = useState("");
@@ -123,6 +124,7 @@ export default function SavedWorkspace() {
       if (version !== generation.current) return;
       vault.current = v;
       setMeeting(m);
+      setMemoryOnly(false);
       setDraft(recovered);
       try {
         sessionStorage.setItem(`micaws-last:${identity?.org}`, id);
@@ -268,6 +270,17 @@ export default function SavedWorkspace() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [draft, saving]);
 
+  async function finishDraft(id: string, pending: PendingChange, version: number) {
+    const store = vault.current;
+    if (!store || version !== generation.current) return;
+    store.clear(id, pending.key);
+    const next = await store.read(id);
+    if (version === generation.current) {
+      setDraft(next);
+      setMemoryOnly(false);
+    }
+  }
+
   async function send(command: MeetingCommand, recovery: PendingChange | null = null) {
     if (!editable || !meeting || savingRef.current || (draft && !recovery))
       return;
@@ -282,12 +295,17 @@ export default function SavedWorkspace() {
       command,
       key: crypto.randomUUID(),
     };
+    let retained = !!recovery && !memoryOnly;
+    let committed = false;
     try {
       if (!v)
         throw new Error(
           "Secure draft recovery is unavailable. Reconnect before saving.",
         );
-      await v.save(id, pending);
+      if (!retained) await v.save(id, pending);
+      retained = true;
+      if (version !== generation.current) return;
+      setMemoryOnly(false);
       setDraft(pending);
       let revision = pending.revision;
       if (recovery && pending.command.type === "segments")
@@ -298,19 +316,25 @@ export default function SavedWorkspace() {
         pending.command,
         pending.key,
       );
-      v.clear(id);
+      committed = true;
       if (version === generation.current) {
         setMeeting((current) =>
           current && current.revision > updated.revision ? current : updated,
         );
-        setDraft(null);
+        await finishDraft(id, pending, version);
       }
     } catch (cause) {
       const e = cause instanceof Error ? cause : new Error(String(cause));
-      if (version === generation.current)
-        setError(
-          `${e.message} Your pending change is retained on this device.`,
-        );
+      if (version !== generation.current) return;
+      if (committed) {
+        setError("The server saved your change, but local recovery could not be updated. " + e.message);
+      } else {
+        setMemoryOnly(!retained);
+        setDraft(pending);
+        setError(e.message + (retained
+          ? " Your pending change is retained on this device."
+          : " This change is only in this tab. Keep it open and retry before leaving."));
+      }
     } finally {
       savingRef.current = false;
       if (version === generation.current) setSaving(false);
@@ -388,6 +412,7 @@ export default function SavedWorkspace() {
         {session && (
           <button aria-description="Disconnect this browser from the saved workspace."
             onClick={() => {
+              if (draft && memoryOnly && !window.confirm("Disconnect and lose the change stored only in this tab?")) return;
               setToken("");
               setDraft(null);
               setRecordingUrl("");
@@ -523,7 +548,7 @@ export default function SavedWorkspace() {
                     {saving
                       ? "Saving…"
                       : draft
-                        ? "Pending change retained on this device"
+                        ? memoryOnly ? "Unsaved change in this tab only" : "Pending change retained on this device"
                         : `Saved · revision ${meeting.revision}`}{" "}
                     ·{" "}
                     {meeting.processing === "idle"
@@ -602,7 +627,7 @@ export default function SavedWorkspace() {
                 <aside id="help-recovery" tabIndex={-1} className="saved-alert" aria-label="Recovered change">
                   <strong>Pending change</strong>
                   <p>
-                    Review your retained change before retrying. Conflicting map
+                    Review this change before retrying. Conflicting map
                     edits are never overwritten automatically.
                   </p>
                   <details>
@@ -613,7 +638,7 @@ export default function SavedWorkspace() {
                     disabled={saving}
                     onClick={() => send(draft.command, draft)}
                   >
-                    Retry retained change
+                    {memoryOnly ? "Retry unsaved change" : "Retry retained change"}
                   </button>
                   <button aria-description="Discard the pending local change after confirmation."
                     disabled={saving}
@@ -623,8 +648,13 @@ export default function SavedWorkspace() {
                           "Discard this unsaved change? Saved meeting data stays intact.",
                         )
                       ) {
-                        vault.current?.clear(meeting.id);
-                        setDraft(null);
+                        setError("");
+                        if (memoryOnly) {
+                          setMemoryOnly(false);
+                          setDraft(null);
+                        } else {
+                          void run(() => finishDraft(meeting.id, draft, generation.current));
+                        }
                       }
                     }}
                   >
@@ -915,13 +945,14 @@ export default function SavedWorkspace() {
                           }
                           run(async () => {
                             const id = meeting.id;
+                            const version = generation.current;
                             const updated = await client.uploadRecording(
                               id,
                               meeting.revision,
                               file,
                             );
-                            if (active.current === id) {
-                              setMeeting(updated);
+                            if (active.current === id && generation.current === version) {
+                              setMeeting(current => current?.id === id && updated.revision > current.revision ? updated : current);
                               setRecordingUrl("");
                             }
                           });
@@ -1104,8 +1135,7 @@ export default function SavedWorkspace() {
                   <h2>Transcript corrections</h2>
                   <p>
                     Corrections trigger reassessment. Intentional map and task
-                    edits stay protected. Pending changes are encrypted on this
-                    device until saved.
+                    edits stay protected. Check the save status before leaving this page.
                   </p>
                   {canReview && <AutoReviewControls review={autoReview} open={()=>{
                     const details=document.getElementById("saved-correction-list") as HTMLDetailsElement | null;

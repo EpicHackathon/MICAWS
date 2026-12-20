@@ -75,6 +75,7 @@ test("saved workspace autosaves corrections and recovers an uncertain response a
     ));
   }
   const receipts = new Set();
+  let releaseUpload;
   t.mock.method(globalThis, "fetch", async (url, options = {}) => {
     if (url.endsWith("/config"))
       return Response.json({
@@ -82,6 +83,7 @@ test("saved workspace autosaves corrections and recovers an uncertain response a
         embedOrigins: [],
         provider: "mock",
         demo: true,
+        recordings: true,
       });
     if (url.endsWith("/demo-session"))
       return Response.json({ token: "synthetic-browser-session" });
@@ -103,6 +105,10 @@ test("saved workspace autosaves corrections and recovers an uncertain response a
           },
         }),
       );
+    if (url.endsWith("/recording")) {
+      const older = { ...m, revision: m.revision + 1, title: "Older upload" };
+      return new Promise(resolve => { releaseUpload = () => resolve(Response.json(older)); });
+    }
     if (url.endsWith("/commands")) {
       attempts++;
       const key = options.headers["Idempotency-Key"];
@@ -218,7 +224,8 @@ test("saved workspace autosaves corrections and recovers an uncertain response a
   await act(async () => new Promise((resolve) => setTimeout(resolve, 1200)));
   assert.match(document.body.textContent, /Connection interrupted/);
   assert.equal(m.segments[0].revision, 2);
-  assert.ok(localStorage.getItem(`micaws-draft:${m.id}`));
+  const draftKey = `micaws-draft:${m.id}:${[...receipts][0]}`;
+  assert.ok(localStorage.getItem(draftKey));
   await act(async () => root.unmount());
   root = createRoot(document.getElementById("root"));
   await connect();
@@ -226,6 +233,31 @@ test("saved workspace autosaves corrections and recovers an uncertain response a
   await act(async () => button("Retry retained change").click());
   assert.equal(attempts, 2);
   assert.equal(m.segments[0].revision, 2);
-  assert.equal(localStorage.getItem(`micaws-draft:${m.id}`), null);
+  assert.equal(localStorage.getItem(draftKey), null);
   assert.match(document.body.textContent, /Saved · revision/);
+
+  const storageWrite = t.mock.method(dom.window.Storage.prototype, "setItem", () => {
+    throw new Error("Storage quota exhausted");
+  });
+  const task = document.querySelector(".manual-action input");
+  task.value = "Send notes";
+  await act(async () => task.form.requestSubmit());
+  await waitFor(() => button("Retry unsaved change"));
+  assert.match(document.body.textContent, /only in this tab/);
+  assert.doesNotMatch(document.body.textContent, /Pending change retained on this device/);
+  assert.equal(attempts, 2);
+  storageWrite.mock.restore();
+  await act(async () => button("Retry unsaved change").click());
+  await waitFor(() => m.state.actionItems.length === 1);
+  assert.equal(m.state.actionItems[0].text, "Send notes");
+
+  const upload = document.querySelector('input[type="file"][accept*="wav"]');
+  Object.defineProperty(upload, "files", { value: [new Blob(["wav"])] });
+  await act(async () => upload.dispatchEvent(new dom.window.Event("change", { bubbles: true })));
+  await waitFor(() => releaseUpload);
+  m = { ...m, revision: m.revision + 2, title: "Newer streamed change" };
+  await act(async () => notify(m.revision));
+  await waitFor(() => document.body.textContent.includes(m.title));
+  await act(async () => releaseUpload());
+  assert.equal(document.querySelector(".saved-meeting-heading h1").textContent, m.title);
 });

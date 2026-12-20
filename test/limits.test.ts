@@ -194,3 +194,51 @@ test('end-of-meeting summary uses the accepted corrected transcript and reassess
   assert.deepEqual(summaries,[['Launch Friday','Launch Friday'],['Postpone the launch','Postpone the launch']]);
   assert.equal(seen.summary.data.overview,'Postpone the launch');
 });
+
+test('map processing pauses on invalid requests and missing configuration until an explicit retry', async t => {
+  const { render, seen } = await setup(t);
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  const calls = [];
+  const unconfigured = createHandler({ env: {} });
+  const denied = createHandler({ env: { GEMINI_API_KEY: 'test' }, generateText: async () => {
+    throw Object.assign(new Error('Denied'), { status: 403 });
+  } });
+  const mock = createHandler({ env: { MEETING_MOCK: 'true' } });
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(JSON.parse(options.body).newSegments);
+    if (calls.length === 1) return Response.json({ error: 'Invalid request' }, { status: 400 });
+    const handler = calls.length === 2 ? unconfigured : calls.length === 3 ? denied : mock;
+    return handler(new Request('http://localhost' + url, options));
+  });
+  const segments = [line(0, 'Launch Monday')];
+  await render({ segments, isRecording: false });
+  await render({ segments: [...segments, line(1, 'Confirm the budget')], isRecording: false });
+  await act(async () => t.mock.timers.tick(120_000));
+  assert.equal(calls.length, 1);
+  assert.equal(seen.retryPaused, true);
+  await act(async () => seen.retryMap());
+  await act(async () => t.mock.timers.tick(120_000));
+  assert.equal(calls.length, 2);
+  assert.match(seen.error, /GEMINI_API_KEY/);
+  await act(async () => seen.retryMap());
+  await act(async () => t.mock.timers.tick(120_000));
+  assert.equal(calls.length, 3);
+  assert.match(seen.error, /credentials/);
+  await act(async () => seen.retryMap());
+  assert.deepEqual(calls[3], calls[1]);
+  assert.equal(calls[2].length, 2);
+  assert.equal(seen.pendingCount, 0);
+  assert.equal(seen.error, null);
+});
+
+test('persistent provider errors exhaust the retry budget without losing input', async t => {
+  const { render, seen } = await setup(t);
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_000_000 });
+  processorTiming.retryDelays = [50, 100];
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ error: 'offline' }, { status: 502 }));
+  await render({ segments: [line(0, 'Pending')], isRecording: false });
+  for (const ms of [50, 100, 120_000]) await act(async () => t.mock.timers.tick(ms));
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(seen.retryPaused, true);
+  assert.equal(seen.pendingCount, 1);
+});

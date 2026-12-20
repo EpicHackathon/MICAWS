@@ -576,3 +576,28 @@ test('merging a root into a non-root topic preserves its descendants and enforce
   await topic(page, handoffId).dblclick();
   await expect(page.getByLabel('Move to', { exact: true })).toHaveValue(deliveryId);
 });
+
+test('an open topic editor protects newer wording and offers a reload', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Edit').click();
+  await topic(page, 'stack').dblclick();
+  const editor = page.locator('.edit-panel');
+  const title = editor.getByLabel('Title', { exact: true });
+  await title.fill('My unsaved draft');
+  const outline = page.locator('#help-outline');
+  await outline.locator(':scope > summary').click();
+  await outline.getByText('Edit Tech Stack', { exact: true }).click();
+  const other = outline.locator('details[open] form').first();
+  await other.getByLabel('Title', { exact: true }).fill('New shared title');
+  await other.getByRole('button', { name: 'Save topic' }).click();
+  await expect(editor.getByRole('alert')).toContainText('New shared title');
+  await expect(title).toHaveValue('My unsaved draft');
+  await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await button(page, 'Reload latest topic').press('Enter');
+  await expect(title).toHaveValue('New shared title');
+  await title.fill('Reviewed title');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(topic(page, 'stack')).toContainText('Reviewed title');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+});

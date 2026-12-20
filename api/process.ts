@@ -135,7 +135,7 @@ export function createHandler({ env = process.env, generateText = generate } = {
           return error(503, 'Could not reach Ollama. Start Ollama, download the configured model, and retry; your meeting input is preserved.');
         }
       } else {
-        if (!env.GEMINI_API_KEY?.trim()) return error(503, 'Set GEMINI_API_KEY on the server.');
+        if (!env.GEMINI_API_KEY?.trim()) return Response.json({ error: 'Set GEMINI_API_KEY on the server.', retryable: false }, { status: 503 });
         try {
           const result = await fallback(model => generateText(input, env, model));
           output = result.text;
@@ -144,6 +144,10 @@ export function createHandler({ env = process.env, generateText = generate } = {
             : 'All configured Gemini models are temporarily quota limited. Pending meeting input is preserved; retry after the quota cooldown.');
         } catch (cause) {
           if (cause instanceof GeminiCapacityError) return error(429, cause.message);
+          const status = cause instanceof Error && 'status' in cause ? Number(cause.status) : 0;
+          if ([400, 401, 403, 404, 422].includes(status)) {
+            return Response.json({ error: 'Gemini rejected the request. Check the server credentials and model.', retryable: false }, { status: 502 });
+          }
           return error(502, 'Gemini is unavailable or rejected the request. Check your server configuration and retry.');
         }
       }
