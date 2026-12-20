@@ -29,7 +29,7 @@ export default function ButtonHint() {
       timer = window.setTimeout(() => {
         if (!button.isConnected) return hide();
         tip.textContent = button.getAttribute('aria-description') || button.title;
-        (document.fullscreenElement || document.body).append(tip);
+        (button.closest('dialog[open]') || document.fullscreenElement || document.body).append(tip);
         tip.hidden = false;
         place();
       }, event.type === 'focusin' ? 0 : 350);

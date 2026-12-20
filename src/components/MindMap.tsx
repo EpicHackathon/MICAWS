@@ -990,7 +990,7 @@ export default function MindMap({
               {changedElsewhere && onEdit && <div role="alert">
                 This topic changed while you were editing. Copy any wording you want to keep before reloading.
                 <p>{editingNode.label} — {editingNode.summary}</p>
-                <button type="button" onClick={() => openEditor(editingNode)}>Reload latest topic</button>
+                <button type="button" aria-description="Replace your draft with the latest saved wording for this topic." onClick={() => openEditor(editingNode)}>Reload latest topic</button>
               </div>}
               <label htmlFor="edit-node-title">Title</label>
               <input

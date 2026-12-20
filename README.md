@@ -127,21 +127,28 @@ retries use structural JSON comparisons to avoid PostgreSQL key-order conflicts.
 Generated results still undergo strict local validation of citations, bounds,
 and protected edits. Provider request allowances are not dollar spending limits.
 
+## Push history
+
+See [CHANGELOG.md](CHANGELOG.md) for user-facing notes grouped by push. Collect changes under **Unpushed** and finalize that section with the date and branch before pushing. Use separate entries for multiple pushes on the same day.
+
+On GitHub, open **Actions → Push summary** and select a run to see the revision range, commit subjects and changed files. This read-only workflow runs on pushes, without creating extra commits. It previews up to 500 entries per list and marks comparisons where the previous revision is unavailable.
+
 ## Keyboard shortcuts
 
-Press **?** or open **Accessibility & reading → Keyboard shortcuts** in either workspace. Choose a binding and press a replacement, or choose **Off**. Escape cancels reassignment. Duplicate keys are rejected. Preferences are saved in this browser when storage is available.
+Press **Shift + /** (**?** on US keyboards) or open **Accessibility & reading → Keyboard shortcuts** in either workspace. Choose a binding and press a replacement, or choose **Disable** to pause that shortcut. **Enable** restores the previous key if available, or prompts for a replacement. Escape cancels reassignment. Duplicate keys are rejected. Preferences are saved in this browser when storage is available.
 
 | Default | Action |
 | --- | --- |
 | E / A / F | Toggle Edit, toggle Show all, fit the map |
 | 1 / 2 / 3 | Tree, Linear, Bubble |
-| + / − | Zoom in or out |
+| = or + | Zoom in (both keys share one binding) |
+| − | Zoom out |
 | Escape | Cancel delete confirmation, close the topic editor or return from a branch |
 | Ctrl+Enter | Save the open topic |
 | Shift+R / Shift+S | Start recording / stop and process in the live workspace |
-| ? | Open shortcut settings |
+| Shift + / (?) | Open shortcut settings on a US keyboard |
 
-Shortcuts follow available controls and pause in text fields, menus and media controls. Save topic also works in the topic title and summary. It can use Ctrl+Enter, Ctrl+Shift+Enter or Meta+Enter (Command+Enter on Mac). Fullscreen keeps Escape for the browser. Other actions accept letters, Shift with a letter, digits, +, − or ?.
+Shortcuts follow available controls and pause in text fields, menus and media controls. Save topic also works in the topic title and summary. It can use Ctrl+Enter, Ctrl+Shift+Enter or Meta+Enter (Command+Enter on Mac). Fullscreen keeps Escape for the browser. Other actions accept letters, Shift with a letter, digits, = or +, − or ?.
 
 ## Accessibility and reading
 

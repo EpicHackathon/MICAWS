@@ -28,7 +28,13 @@ function allowed(name: Action, key: string) {
   return /^(Shift\+)?[A-Z0-9]$/.test(key) || ['?', '+', '-', 'Escape'].includes(key);
 }
 
-function readBindings(): Bindings {
+function displayKey(key: string) {
+  if (key === '?') return 'Shift + / (?)';
+  if (key === '+') return '= or +';
+  return key;
+}
+
+function readBindings(): { bindings: Bindings; disabled: Partial<Bindings> } {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
     const used = new Set<string>();
@@ -37,9 +43,18 @@ function readBindings(): Bindings {
       if (typeof key !== 'string' || !allowed(name, key) || used.has(key)) return false;
       if (key) used.add(key);
       return true;
-    })) return saved;
+    })) {
+      const disabled: Partial<Bindings> = {};
+      const bindings = { ...defaults };
+      for (const name of names) {
+        bindings[name] = saved[name];
+        const previous = saved.disabled?.[name];
+        if (!saved[name] && typeof previous === 'string' && allowed(name, previous)) disabled[name] = previous;
+      }
+      return { bindings, disabled };
+    }
   } catch { /* Storage may be disabled. */ }
-  return defaults;
+  return { bindings: defaults, disabled: {} };
 }
 
 function keyName(event: KeyboardEvent) {
@@ -48,6 +63,7 @@ function keyName(event: KeyboardEvent) {
     if (event.key !== 'Enter' || (event.ctrlKey && event.metaKey)) return '';
     return (event.ctrlKey ? 'Ctrl+' : 'Meta+') + (event.shiftKey ? 'Shift+' : '') + 'Enter';
   }
+  if (event.key === '=') return '+';
   if (['?', '+', '-'].includes(event.key)) return event.key;
   if (event.key === 'Escape' && !event.shiftKey) return 'Escape';
   if (!/^[a-z0-9]$/i.test(event.key)) return '';
@@ -68,17 +84,27 @@ function control(name: Action) {
 
 export default function KeyboardShortcuts() {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [bindings, setBindings] = useState(readBindings);
+  const [{ bindings, disabled }, setPreferences] = useState(readBindings);
   const [capture, setCapture] = useState<Action | null>(null);
   const [message, setMessage] = useState('');
   const [temporary, setTemporary] = useState(false);
 
-  function update(next: Bindings) {
-    setBindings(next);
+  function update(next: Bindings, remembered = disabled) {
+    setPreferences({ bindings: next, disabled: remembered });
     setCapture(null);
     setMessage('');
-    try { localStorage.setItem(storageKey, JSON.stringify(next)); setTemporary(false); }
+    try { localStorage.setItem(storageKey, JSON.stringify({ ...next, disabled: remembered })); setTemporary(false); }
     catch { setTemporary(true); }
+  }
+
+  function assign(name: Action, key: string) {
+    const conflict = names.find(other => other !== name && bindings[other] === key);
+    if (conflict) {
+      setCapture(name);
+      setMessage(displayKey(key) + ' is already assigned to ' + actions[conflict][0] + '. Choose another key.');
+      return;
+    }
+    update({ ...bindings, [name]: key }, { ...disabled, [name]: undefined });
   }
 
   useEffect(() => {
@@ -99,9 +125,7 @@ export default function KeyboardShortcuts() {
           return;
         }
         event.preventDefault();
-        const conflict = names.find(name => name !== capture && bindings[name] === key);
-        if (conflict) { setMessage(key + ' is already assigned to ' + actions[conflict][0] + '.'); return; }
-        update({ ...bindings, [capture]: key });
+        assign(capture, key);
         return;
       }
       if (!key || document.querySelector('dialog[open], [aria-modal="true"], .react-flow__node.dragging')) return;
@@ -125,36 +149,45 @@ export default function KeyboardShortcuts() {
     }
     document.addEventListener('keydown', handle);
     return () => document.removeEventListener('keydown', handle);
-  }, [bindings, capture]);
+  }, [bindings, disabled, capture]);
 
   return <>
-    <button type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+    <button type="button" aria-haspopup="dialog" aria-description="View, change or disable keyboard shortcuts for this browser." onClick={() => dialog.current?.showModal()}>
       Keyboard shortcuts
     </button>
     {createPortal(<dialog className="shortcut-dialog" ref={dialog} aria-labelledby="shortcut-title"
       onClose={() => { setCapture(null); setMessage(''); }}>
       <header>
         <h2 id="shortcut-title">Keyboard shortcuts</h2>
-        <button type="button" onClick={() => dialog.current?.close()}>Close</button>
+        <button type="button" aria-description="Return to the workspace. Shortcut changes apply immediately." onClick={() => dialog.current?.close()}>Close</button>
       </header>
-      <p>Choose a key to change it. Recording controls apply to the live workspace. Only Save topic works while typing in a topic title or summary.</p>
+      <p>Select a key to change it. Disable pauses a shortcut and Enable restores its key. Recording controls apply to the live workspace. Only Save topic works while typing in a topic title or summary.</p>
       {temporary && <p role="alert">Browser storage is unavailable. Changes apply to this tab only.</p>}
       <div className="shortcut-list">
         {names.map(name => <div key={name} className="shortcut-row">
           <span>{actions[name][0]}</span>
-          <button type="button" aria-label={`Change ${actions[name][0]} shortcut, ${bindings[name] || 'off'}`}
+          <button type="button" aria-label={`Change ${actions[name][0]} shortcut, ${displayKey(bindings[name]) || 'disabled'}`}
+            aria-description={capture === name ? 'Cancel changing this shortcut.' : 'Press a new key after choosing this button. Escape cancels.'}
             aria-pressed={capture === name} onClick={() => { setMessage(''); setCapture(capture === name ? null : name); }}>
-            {capture === name ? 'Press a key' : bindings[name] || 'Off'}
+            {capture === name ? 'Press a key' : displayKey(bindings[name]) || 'Disabled'}
           </button>
-          <button type="button" disabled={!bindings[name]} aria-label={'Disable ' + actions[name][0] + ' shortcut'}
-            onClick={() => update({ ...bindings, [name]: '' })}>Off</button>
+          <button type="button"
+            aria-label={(bindings[name] ? 'Disable ' : 'Enable ') + actions[name][0] + ' shortcut'}
+            aria-description={bindings[name]
+              ? 'Stop this shortcut from running. Enable restores its key.'
+              : 'Restore ' + displayKey(disabled[name] || defaults[name]) + ' for this action.'}
+            onClick={() => bindings[name]
+              ? update({ ...bindings, [name]: '' }, { ...disabled, [name]: bindings[name] })
+              : assign(name, disabled[name] || defaults[name])}>
+            {bindings[name] ? 'Disable' : 'Enable'}
+          </button>
           {capture === name && <small role="status">
             {message || (name === 'save' ? 'Use Ctrl+Enter, Ctrl+Shift+Enter or Meta+Enter.' :
-              'Use a letter with optional Shift, a digit, +, − or ?.')} Esc cancels.
+              'Use a letter with optional Shift, a digit, = or +, − or Shift + / (?).')} Esc cancels.
           </small>}
         </div>)}
       </div>
-      <footer><button type="button" onClick={() => update(defaults)}>Restore default shortcuts</button></footer>
+      <footer><button type="button" aria-description="Replace all custom shortcuts and enable every default key." onClick={() => update(defaults, {})}>Restore default shortcuts</button></footer>
     </dialog>, document.body)}
   </>;
 }

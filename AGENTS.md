@@ -12,3 +12,6 @@
 - For requested changes, identify the observable outcome and run checks that exercise it. Add a focused regression check when it will catch a meaningful failure that existing checks miss. Use the browser suite for user-facing interactions and appearance.
 - Record standing preferences and instructions for future work in this file when the user gives them.
 - Before changing a feature, identify the existing interactions it affects and verify they still work alongside the new behavior. Ask about visual details such as connector style before changing an established design.
+- Give every new and existing button a useful popup description on hover and keyboard focus. Use aria-description with ButtonHint and check that hints appear above dialogs and fullscreen content.
+- Review README on every change and update it alongside affected behavior, controls, setup or workflows.
+- Keep one user-facing CHANGELOG.md entry per push, grouping local changes under Unpushed. Before an authorized push, review the complete outgoing range, finalize that section with the date and branch, and include it in the push. Do not push solely to publish documentation.

@@ -22,6 +22,14 @@ test.beforeEach(async ({ context, page }) => {
   await page.goto(origin + '/?dev');
 });
 
+test.afterEach(async ({ page }) => {
+  const missing = await page.locator('button').evaluateAll(buttons => buttons
+    .filter(button => !button.getAttribute('aria-description')?.trim() &&
+      !(button.matches('.react-flow__controls-button') && button.getAttribute('title')))
+    .map(button => button.outerHTML.slice(0, 160)));
+  expect(missing, 'Every workspace button needs a popup description').toEqual([]);
+});
+
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const topic = (page: Page, id: string) => page.getByTestId('rf__node-' + id);
 const loadSample = (page: Page) => button(page, 'Load sample meeting').click();
@@ -625,7 +633,8 @@ test('map shortcuts follow the buttons and protect typing and browser commands',
   await expect.poll(zoom).toBeGreaterThan(fitted);
   await press('-');
   await expect.poll(zoom).toBeCloseTo(fitted, 3);
-  await press('+');
+  await press('=');
+  await expect.poll(zoom).toBeGreaterThan(fitted);
   await press('f');
   await expect.poll(zoom).toBeCloseTo(fitted, 3);
   await stack.click();
@@ -637,24 +646,24 @@ test('map shortcuts follow the buttons and protect typing and browser commands',
   const editor = page.locator('.edit-panel');
   const title = editor.getByLabel('Title', { exact: true });
   await title.fill('');
-  await title.pressSequentially('efa123+-?RS');
-  await expect(title).toHaveValue('efa123+-?RS');
+  await title.pressSequentially('efa123=+-?RS');
+  await expect(title).toHaveValue('efa123=+-?RS');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(button(page, 'Tree')).toHaveAttribute('aria-pressed', 'true');
   await title.press('Control+Enter');
-  await expect(stack).toContainText('efa123+-?RS');
+  await expect(stack).toContainText('efa123=+-?RS');
   await editor.getByRole('button', { name: 'Save', exact: true }).focus();
   await press('Escape');
   await expect(editor).toHaveCount(0);
   await press('e');
   await expect(button(page, 'Edit')).toBeVisible();
   const input = page.getByLabel('New action item');
-  await input.pressSequentially('efa123+-?RS');
+  await input.pressSequentially('efa123=+-?RS');
   await input.press('Control+Enter');
-  await expect(input).toHaveValue('efa123+-?RS');
+  await expect(input).toHaveValue('efa123=+-?RS');
   await expect(button(page, 'Edit')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(await page.evaluate(() => ['f','r','s','+','-','1'].every(key =>
+  expect(await page.evaluate(() => ['f','r','s','=','+','-','1'].every(key =>
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }))
   ))).toBe(true);
 });
@@ -765,4 +774,44 @@ test('saved viewer shortcuts respect read-only access, search and custom prefere
   await expect(button(page, 'Bubble')).toHaveAttribute('aria-pressed', 'true');
   await expect(button(page, 'Show all')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('shortcut labels, popup hints and disabled custom keys survive a reload', async ({ page }) => {
+  const open = () => page.keyboard.press('Shift+Slash');
+  await open();
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  const hint = dialog.locator('.workspace-button-hint');
+  const change = dialog.getByRole('button', { name: /Change Toggle Edit mode/ });
+  const disable = dialog.getByRole('button', { name: /Disable Toggle Edit mode/ });
+  const enable = dialog.getByRole('button', { name: /Enable Toggle Edit mode/ });
+  await expect(dialog.getByText('Shift + / (?)', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('= or +', { exact: true })).toBeVisible();
+  for (const row of await dialog.locator('.shortcut-row').all()) {
+    const tops = await row.locator('button').evaluateAll(buttons =>
+      buttons.map(button => button.getBoundingClientRect().top));
+    expect(Math.abs(tops[0] - tops[1])).toBeLessThan(2);
+  }
+  await disable.hover();
+  await expect(hint).toBeVisible();
+  await expect(hint).toContainText('Stop this shortcut');
+  await change.focus();
+  await expect(hint).toContainText('Press a new key');
+  await change.press('Enter');
+  await page.keyboard.press('=');
+  await expect(dialog.getByRole('status')).toContainText('Zoom in');
+  await page.keyboard.press('k');
+  await disable.click();
+  await expect(change).toHaveText('Disabled');
+  await page.reload();
+  await open();
+  await expect(enable).toHaveText('Enable');
+  await enable.click();
+  await expect(change).toHaveText('K');
+  await disable.click();
+  await dialog.getByRole('button', { name: /Change Fit map/ }).click();
+  await page.keyboard.press('k');
+  await enable.click();
+  await expect(dialog.getByRole('status')).toContainText('Fit map');
+  await page.keyboard.press('e');
+  await expect(change).toHaveText('E');
 });
