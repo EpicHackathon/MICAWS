@@ -247,7 +247,7 @@ function AutoFit({ shape, target }: { shape: string; target: Box }) {
       return;
     }
     if (!ready || !width || !height) return;
-    const frame = requestAnimationFrame(() => fitView({ ...fitOptions, nodes: getNodes().filter(n => !n.className?.includes('branch-leaving')), interpolate: 'linear', duration: prefersReducedMotion() ? 0 : 300 }));
+    const frame = requestAnimationFrame(() => fitView({ ...fitOptions, nodes: getNodes().filter(n => !n.className?.includes('branch-leaving') && n.className !== 'drag-preview-source'), interpolate: 'linear', duration: prefersReducedMotion() ? 0 : 300 }));
     return () => cancelAnimationFrame(frame);
   }, [shape, width, height, ready, fitView, getNodes]);
   return <span hidden ref={marker}/>;
@@ -273,7 +273,10 @@ export default function MindMap({
   const focusHistory = useRef<(string | null)[]>([]);
   const [rawFocusId, setFocusId] = useState<string | null>(null);
   // If the AI merged away the topic you're zoomed into, fall back to the big picture.
-  const focusId = rawFocusId && allNodes.some(node => node.id === rawFocusId) ? rawFocusId : null;
+  // A drag preview changes the visible branch without changing navigation history.
+  const [preview, setPreview] = useState<{ source: Node; target: string } | null>(null);
+  const requestedFocus = preview?.target ?? rawFocusId;
+  const focusId = requestedFocus && allNodes.some(node => node.id === requestedFocus) ? requestedFocus : null;
   // mapStyle = 'tree', 'linear' or 'bubble'
   const [mapStyle, setMapStyle] = useState<MapStyle>('tree');
   // showAll = full detail view: every level at once
@@ -318,6 +321,12 @@ export default function MindMap({
   }, []);
   const orbitGrab = useRef<Position | null>(null);
   const dragStart = useRef<Position | null>(null);
+  const dragSource = useRef<Node | null>(null);
+  const initialLocations = useRef(rootLocations);
+  const cancelled = useRef(false);
+  const [seconds, setSeconds] = useState(2);
+  const pointerLabel = useRef<HTMLDivElement>(null);
+  const dragPointer = useRef<Position | null>(null);
 
   // Tell the app when we're editing, so it pauses AI map updates (recording keeps going).
   const editingChangeRef = useRef(onEditingChange);
@@ -406,6 +415,8 @@ export default function MindMap({
 
   const branch = (id: string) => subtreeIds({ nodes: allNodes, edges: allEdges, actionItems: [] }, id);
   const focusedBranch = top ? branch(top) : null;
+  // Hovering an ancestor must not offer the dragged branch as its own destination.
+  if (preview && focusedBranch) for (const id of branch(preview.source.id)) focusedBranch.delete(id);
   const nodes = allNodes.filter(node => focusedBranch ? focusedBranch.has(node.id)
     : fullView || node.parentId === null || rootIds.has(node.parentId));
   const visibleIds = new Set(nodes.map(node => node.id));
@@ -417,6 +428,52 @@ export default function MindMap({
   const hasKids = (id: string) => allNodes.some(node => node.parentId === id);
   // In the normal (not Show all) view, details with hidden sub-details say "N more".
   const hiddenKidCount = (id: string) => fullView || focusedBranch ? 0 : allNodes.filter(node => node.parentId === id).length;
+
+  function hiddenDestination() {
+    if (focusId || fullView || drop?.kind !== 'nest' || !dragSource.current) return null;
+    const moving = branch(dragSource.current.id);
+    if (moving.has(drop.target)) return null;
+    return [...branch(drop.target)].some(id => !visibleIds.has(id) && !moving.has(id)) ? drop.target : null;
+  }
+  const hoverTarget = hiddenDestination();
+
+  useEffect(() => {
+    if (!hoverTarget) return;
+    const source = dragSource.current;
+    setSeconds(2);
+    const tick = window.setTimeout(() => setSeconds(1), 1000);
+    const open = window.setTimeout(() => {
+      if (!source || dragSource.current !== source || cancelled.current) return;
+      setPreview({ source, target: hoverTarget });
+      setRootLocations(initialLocations.current);
+      setDrop(null);
+      setDragPos(null);
+    }, 2000);
+    return () => { window.clearTimeout(tick); window.clearTimeout(open); };
+  }, [hoverTarget]);
+
+  useEffect(() => {
+    function cancel(event: Event) {
+      if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+      if (!dragSource.current || !editMode) return;
+      event.preventDefault();
+      cancelled.current = true;
+      dragSource.current = null;
+      setRootLocations(initialLocations.current);
+      setPreview(null);
+      setDrop(null);
+      setDragPos(null);
+      setDragHintHeight(undefined);
+    }
+    document.addEventListener('keydown', cancel, true);
+    window.addEventListener('blur', cancel);
+    window.addEventListener('pointercancel', cancel);
+    return () => {
+      document.removeEventListener('keydown', cancel, true);
+      window.removeEventListener('blur', cancel);
+      window.removeEventListener('pointercancel', cancel);
+    };
+  }, [editMode]);
 
   // Size of every visible box (see estimateHeight).
   const size = new Map<string, Size>(nodes.map(node => {
@@ -435,7 +492,7 @@ export default function MindMap({
   // Show all + Tree uses the narrow "outline" layout (details stack downward under each point).
   const compact = mapStyle === 'tree' && fullView;
   const trees = useMemo(() => visibleRoots.map(root => layout(mapStyle, root, kidsOf, size, compact)),
-    [allNodes, measured, mapStyle, top, fullView]);
+    [allNodes, measured, mapStyle, top, fullView, preview?.source.id]);
   const arranged = useMemo(() => arrangeForest(trees, size, 24), [trees]);
   const preferredPositions = useMemo(() => {
     const result = new Map(arranged);
@@ -560,8 +617,15 @@ export default function MindMap({
     if (!editMode || !onEdit || !pointer || !rect || !start || !instance) return null;
     if (pointer.clientX < rect.left || pointer.clientX > rect.right || pointer.clientY < rect.top || pointer.clientY > rect.bottom) return null;
     const distance = Math.hypot(pointer.clientX - start.x, pointer.clientY - start.y);
-    if (distance < MIN_EDIT_DRAG_PX) return null;
+    if (cancelled.current || (!preview && distance < MIN_EDIT_DRAG_PX)) return null;
     const point = instance.screenToFlowPosition({ x: pointer.clientX, y: pointer.clientY });
+    if (preview) {
+      const target = nodes.find(n => {
+        const p = positions.get(n.id)!, box = size.get(n.id)!;
+        return point.x >= p.x && point.x <= p.x + box.width && point.y >= p.y && point.y <= p.y + box.height;
+      });
+      return target ? { kind: 'nest', target: target.id } : null;
+    }
     const dragged = nodes.find(n => n.id === node.id);
     if (!dragged) return null;
     const boxes = nodes.map(n => ({ id: n.id, parent: n.parentId, ...positions.get(n.id)!, ...size.get(n.id)! }));
@@ -621,7 +685,7 @@ export default function MindMap({
       });
     }
     for (const change of changes) {
-      if (change.type !== 'position' || !change.position) continue;
+      if (preview || cancelled.current || change.type !== 'position' || !change.position) continue;
       if (rootIds.has(change.id) && !focusId) {
         setMovingTree(change.id);
         const location = change.position;
@@ -638,7 +702,7 @@ export default function MindMap({
   function moveInto(id: string, newParentId: string | null) {
     const moved = allNodes.find(n => n.id === id);
     const parent = allNodes.find(n => n.id === newParentId);
-    if (!moved || moved.parentId === newParentId) return;
+    if (!moved || moved.parentId === newParentId) return false;
     if (tryEdit(state => moveNode(state, id, newParentId), id)) {
       let destinationRoot = parent;
       while (destinationRoot?.parentId) destinationRoot = allNodes.find(n => n.id === destinationRoot!.parentId);
@@ -654,11 +718,16 @@ export default function MindMap({
       const hidden = !fullView && (focusedBranch ? !focusedBranch.has(parent.id) : !rootIds.has(parent.id));
       if (hidden) setDestination(parent.id);
       setEditNotice(`Moved “${moved.label}” inside “${parent.label}”.` + (hidden ? ` Open “${parent.label}” to see it.` : ''));
+      return true;
     }
+    return false;
   }
 
   function handleNodeDragStart(event: MouseEvent | TouchEvent, node: Node) {
     cancelNavigation();
+    cancelled.current = false;
+    dragSource.current = node;
+    initialLocations.current = rootLocations;
     const pointer = 'changedTouches' in event ? event.changedTouches[0] : event;
     if (!editMode && mapStyle === 'bubble' && dragStart.current && flow.current) {
       const start = flow.current.screenToFlowPosition(dragStart.current), p = positions.get(node.id)!, ns = size.get(node.id)!;
@@ -681,15 +750,43 @@ export default function MindMap({
     setAngles(current => ({ ...current, [node.id]: angle }));
   }
 
+  function handleNodeDrag(event: MouseEvent | TouchEvent, node: Node) {
+    if (cancelled.current) return;
+    orbitAt(event, node);
+    const point = 'changedTouches' in event ? event.changedTouches[0] : event;
+    if (point) dragPointer.current = { x: point.clientX, y: point.clientY };
+    const next = dropAt(event, node);
+    // A move across empty space doesn't change React state. Keep the label following the pointer.
+    if (preview && !next && !drop) positionPointerLabel();
+    setDrop(next);
+  }
+
+  function positionPointerLabel() {
+    const chip = pointerLabel.current, point = dragPointer.current;
+    if (!chip || !point || (!hoverTarget && !preview)) return;
+    const target = frame.current?.querySelector('.drop-target')?.getBoundingClientRect();
+    const above = (target?.top ?? point.y) - chip.offsetHeight - 14;
+    chip.style.left = Math.max(4, Math.min(point.x + 14, innerWidth - chip.offsetWidth - 4)) + 'px';
+    chip.style.top = (above >= 4 ? above : (target?.bottom ?? point.y) + 14) + 'px';
+  }
+  useLayoutEffect(positionPointerLabel);
+
   function handleNodeDragStop(event: MouseEvent | TouchEvent, node: Node) {
-    if (rootIds.has(node.id) && !focusId) {
+    if (!cancelled.current && rootIds.has(node.id) && !focusId) {
       const settled = positions.get(node.id)!;
       setRootLocations(current => ({ ...current, [locationKey(node.id)]: settled }));
     }
     orbitAt(event, node);
     orbitGrab.current = null;
     const result = dropAt(event, node);
-    if (result?.kind === 'insert') {
+    dragSource.current = null;
+    if (preview) {
+      if (result?.kind === 'nest' && moveInto(node.id, result.target)) {
+        focusHistory.current.push(null);
+        setFocusId(preview.target);
+      }
+      setPreview(null);
+    } else if (result?.kind === 'insert') {
       const parent = allNodes.find(n => n.id === result.slot.target)!.parentId;
       if (tryEdit(state => placeBeside(moveNode(state, node.id, parent), node.id, result.slot.target, result.slot.after), node.id)) {
         setAngles(current => { const next = { ...current }; delete next[node.id]; return next; });
@@ -756,7 +853,12 @@ export default function MindMap({
       measured: measured[node.id],   // size React Flow measured (see handleNodesChange)
       style: { width: size.get(node.id)!.width },
       initialWidth: size.get(node.id)!.width,
-      data: { label },
+      data: { label: hoverTarget === node.id ? <>
+        {label}
+        <svg className="branch-countdown" aria-hidden="true">
+          <rect width="100%" height="100%" rx={level === 'main' ? 6 : 16} pathLength="1" vectorEffect="non-scaling-stroke" />
+        </svg>
+      </> : label },
       className: (failed?.id === node.id ? 'edit-failed failure-' + failed.sequence % 2 + ' ' : '') + `shape-${level}${isFocus ? ' is-focus' : ''}${hasUnread ? ' has-unread' : ''}${clickable && level === 'detail' ? ' has-kids' : ''}`
         + `${drop?.kind === 'nest' && node.id === drop.target ? ' drop-target' : ''}${editMode && node.id === selectedEdit ? ' edit-selected' : ''}`,   // <- picks the shape
       selected: node.id === selectedNodeId,                         // Micah: highlight the box shown in the details panel
@@ -767,6 +869,13 @@ export default function MindMap({
       targetPosition: lineSides.target as FlowPosition,
     };
   });
+
+  // React Flow ends a drag if the source is removed from its node lookup.
+  // Keep it mounted, outside hit testing, while the branch is being previewed.
+  const previewSource: Node | null = preview ? {
+    ...preview.source, className: 'drag-preview-source', focusable: false,
+    style: { ...preview.source.style, opacity: 0, pointerEvents: 'none' },
+  } : null;
 
   useEffect(() => {
     if (!leaving) return;
@@ -929,12 +1038,15 @@ export default function MindMap({
         </div>
       </div>
       {!editMode && editMessage && <div role="alert">{editMessage}</div>}
-      <div className="map-canvas">
+      <div className="map-canvas" data-hovering={!!hoverTarget}>
+        <div ref={pointerLabel} className="dragged-topic-label" aria-hidden="true" hidden={!preview && !hoverTarget}>
+          {(hoverTarget || preview) && allNodes.find(n => n.id === dragSource.current?.id)?.label}
+        </div>
         <ReactFlow<Node>
           ariaLabelConfig={{ 'controls.fitView.ariaLabel': 'Fit map', 'controls.zoomIn.ariaLabel': 'Zoom in', 'controls.zoomOut.ariaLabel': 'Zoom out' }}
           zoomOnDoubleClick={false}
           onNodeDoubleClick={handleDoubleClick}
-          nodes={leaving ? [...flowNodes, ...leaving.nodes.filter(n => !visibleIds.has(n.id))] : flowNodes}
+          nodes={previewSource ? [...flowNodes, previewSource] : leaving ? [...flowNodes, ...leaving.nodes.filter(n => !visibleIds.has(n.id))] : flowNodes}
           edgeTypes={edgeTypes}
           edges={leaving ? [...drawnEdges, ...leaving.edges.filter(e => !visibleIds.has(e.source) || !visibleIds.has(e.target))] : drawnEdges}
           nodesDraggable
@@ -948,7 +1060,7 @@ export default function MindMap({
           defaultEdgeOptions={{ type: sides.edgeType }}
           onNodesChange={handleNodesChange}
           onNodeDragStart={handleNodeDragStart}
-          onNodeDrag={(event, node) => { orbitAt(event, node); setDrop(dropAt(event, node)); }}
+          onNodeDrag={handleNodeDrag}
           onNodeDragStop={handleNodeDragStop}
           onInit={instance => { flow.current = instance; }}
           onNodeClick={handleNodeClick}
@@ -971,7 +1083,9 @@ export default function MindMap({
       </div>}
         {editMode && (
             <div className="edit-hint" role="status" style={{ height: dragHintHeight, flexShrink: 0 }}>
-              {drop?.kind === 'insert' ? `Insert ${drop.slot.after ? 'after' : 'before'} “${allNodes.find(n => n.id === drop.slot.target)?.label}”.`
+              {hoverTarget ? `Release to merge now or hold to open “${allNodes.find(n => n.id === hoverTarget)?.label}” in ${seconds}s.`
+                : preview && !drop ? `Dragging “${allNodes.find(n => n.id === preview.source.id)?.label}”. Drop on a topic to merge. Escape cancels.`
+                : drop?.kind === 'insert' ? `Insert ${drop.slot.after ? 'after' : 'before'} “${allNodes.find(n => n.id === drop.slot.target)?.label}”.`
                 : drop?.kind === 'nest' ? `Release to move inside “${allNodes.find(n => n.id === drop.target)?.label}”.`
                 : drop?.kind === 'detach' ? 'Release to create an independent tree.'
                 : editMessage

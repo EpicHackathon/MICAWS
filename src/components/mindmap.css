@@ -529,3 +529,41 @@
 @keyframes rejected-odd { 50% { outline-offset: 7px; } }
 @media (prefers-reduced-motion: reduce) { .mindmap .edit-failed { animation: none; } }
 html[data-a11y-reducemotion=true] .mindmap .edit-failed { animation: none; }
+
+/* Trace the stationary target while the pointer holds a topic over it. */
+.mindmap .map-canvas[data-hovering="true"] .react-flow__node.dragging:not(.shape-main) { opacity: 0; }
+.mindmap .react-flow__node.drop-target:has(.branch-countdown) { outline: none; }
+.branch-countdown {
+  position: absolute;
+  inset: -5px;
+  width: calc(100% + 10px);
+  height: calc(100% + 10px);
+  overflow: visible;
+  pointer-events: none;
+}
+.branch-countdown rect {
+  fill: none;
+  stroke: var(--color-heading, #234);
+  stroke-width: 3;
+  stroke-dasharray: 1;
+  animation: trace-branch 2s linear forwards;
+}
+@keyframes trace-branch { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .branch-countdown rect { animation: none; }
+}
+.dragged-topic-label {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  background: var(--switch-active);
+  color: var(--switch-text-active);
+  border: 1px solid var(--point-border);
+  border-radius: .5rem;
+  padding: .3rem .6rem;
+  font-size: .875rem;
+  max-width: 12rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

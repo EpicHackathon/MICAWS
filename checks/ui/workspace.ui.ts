@@ -855,3 +855,124 @@ test('editing explores Big picture but only highlights in Show all across layout
     await button(page, 'Big picture').click();
   }
 });
+
+test('hover drag opens a hidden branch, cancels safely and merges into a child', async ({ page }) => {
+  await loadSample(page);
+  await button(page, 'Fullscreen').click();
+  await button(page, 'Edit').click();
+  const stack = topic(page, 'stack'), quiz = topic(page, 'quiz');
+  const child = topic(page, 'stack-react');
+  const ring = stack.locator('.branch-countdown rect');
+  const moveTo = async (el: Locator) => {
+    const p = await centerOf(el);
+    await page.mouse.move(p.x, p.y, { steps: 8 });
+  };
+  const begin = async () => {
+    await moveTo(quiz);
+    await page.mouse.down();
+    await moveTo(stack);
+    // Sample the countdown in one frame, before the two-second preview can replace the overview.
+    expect(await ring.evaluate(el => {
+      const chip = document.querySelector('.dragged-topic-label')!.getBoundingClientRect();
+      const target = el.closest('.react-flow__node')!.getBoundingClientRect();
+      return {
+        duration: getComputedStyle(el).animationDuration,
+        clear: chip.height > 0 && (chip.bottom < target.top || chip.top > target.bottom),
+        childHidden: !document.querySelector('[data-id="stack-react"]'),
+      };
+    }, undefined, { timeout: 4000 })).toEqual({ duration: '2s', clear: true, childHidden: true });
+  };
+  const open = async () => {
+    await expect(stack).toHaveClass(/is-focus/);
+    await expect(child).toBeVisible();
+    await expect(page.locator('.dragged-topic-label')).toHaveText('Quiz Study Plan');
+    await expect(page.locator('.dragged-topic-label')).toBeVisible();
+    await expect(child).toBeInViewport();
+  };
+  await expect(stack).toBeVisible();
+  await button(page, 'Fit map').click();
+  // Control the first hover so a slow browser cannot finish the countdown between pointer events.
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 60_000);
+  await begin();
+  await page.clock.fastForward(1000);
+  await expect(page.locator('.edit-hint')).toContainText('in 1s');
+  await moveTo(topic(page, 'roles'));
+  await expect(ring).toHaveCount(0);
+  await expect(topic(page, 'roles').locator('.branch-countdown')).toBeVisible();
+  await moveTo(stack);
+  await expect(ring).toBeVisible();
+  await page.clock.fastForward(1500);
+  await expect(child).toHaveCount(0);
+  await page.clock.resume();
+  await open();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(topic(page, 'project')).toBeVisible();
+  await expect(quiz).toHaveClass(/shape-point/);
+  await button(page, 'Fit map').click();
+  await begin();
+  await open();
+  const box = (await page.locator('.map-canvas').boundingBox())!;
+  await page.mouse.move(box.x + 8, box.y + 8);
+  await page.mouse.move(box.x + 46, box.y + 8);
+  await expect.poll(async () => (await page.locator('.dragged-topic-label').boundingBox())!.x).toBeCloseTo(box.x + 60, 0);
+  await page.mouse.up();
+  await expect(topic(page, 'project')).toBeVisible();
+  await expect(quiz).toHaveClass(/shape-point/);
+  await button(page, 'Fit map').click();
+  await begin();
+  await open();
+  await moveTo(child);
+  await expect(child).toHaveClass(/drop-target/);
+  await page.mouse.up();
+  await expect(stack).toHaveClass(/is-focus/);
+  await expect(quiz).toHaveClass(/shape-detail/);
+  await expect(page.locator('.edit-hint')).toContainText('inside “React frontend”');
+  await button(page, '← Back').click();
+  await expect(topic(page, 'project')).toBeVisible();
+  await expect(quiz).toHaveCount(0);
+});
+
+test('hover drag carries roots and enforces maximum depth in reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Fullscreen').click();
+  await button(page, 'Bubble').click();
+  page.once('dialog', dialog => dialog.accept('Delivery'));
+  await button(page, 'New tree').click();
+  await button(page, 'Edit').click();
+  const root = page.locator('.react-flow__node').filter({ hasText: /^Delivery$/ });
+  const delivery = topic(page, (await root.getAttribute('data-id'))!);
+  await delivery.dblclick();
+  const editor = page.locator('.edit-panel');
+  await editor.getByLabel(/Add a topic inside/).fill('Handoff');
+  await editor.getByRole('button', { name: 'Add', exact: true }).click();
+  await button(page, 'Close').click();
+  const stack = topic(page, 'stack');
+  const move = async (node: Locator) => {
+    const p = await centerOf(node);
+    await page.mouse.move(p.x, p.y, { steps: 10 });
+  };
+  const merge = async (id: string) => {
+    await button(page, 'Fit map').click();
+    await move(delivery);
+    await page.mouse.down();
+    await move(stack);
+    await expect(stack.locator('.branch-countdown rect')).toHaveCSS('animation-name', 'none');
+    await expect(page.locator('.edit-hint')).toContainText('hold to open');
+    await expect(stack).toHaveClass(/is-focus/);
+    await move(topic(page, id));
+    await expect(topic(page, id)).toHaveClass(/drop-target/);
+    await page.mouse.up();
+  };
+  await merge('openai-gpt');
+  await expect(page.locator('.edit-error')).toContainText('5 levels');
+  await expect(delivery).toHaveClass(/shape-main/);
+  await expect(page.locator('.shape-main')).toHaveCount(2);
+  await merge('stack-react');
+  await expect(delivery).toHaveClass(/shape-detail/);
+  await expect(page.locator('.edit-hint')).toContainText('inside “React frontend”');
+  await expect(page.locator('.react-flow__node').filter({ hasText: 'Handoff' })).toBeVisible();
+});
