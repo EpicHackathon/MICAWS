@@ -191,10 +191,10 @@ export default function App() {
         <label>Speech language <select disabled={busy} value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}>
           {Object.entries({ auto: 'Detect automatically', en: 'English', es: 'Spanish', fr: 'French', de: 'German', pt: 'Portuguese', zh: 'Chinese', ja: 'Japanese', ko: 'Korean', hi: 'Hindi', ar: 'Arabic' }).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
         </select></label>
-        <button aria-description="Capture microphone audio for the live transcript." className="btn-primary" onClick={startRecording} disabled={busy}>
+        <button aria-description="Capture microphone audio for the live transcript." className="btn-primary" data-shortcut="start" onClick={startRecording} disabled={busy}>
           <MicIcon />Start Recording
         </button>
-        <button aria-description="Finish capture and process the remaining audio." className="btn-secondary" onClick={stopRecording} disabled={!isRecording}>
+        <button aria-description="Finish capture and process the remaining audio." className="btn-secondary" data-shortcut="stop" onClick={stopRecording} disabled={!isRecording}>
           <StopIcon />Stop & Process Stream
         </button>
       </div>

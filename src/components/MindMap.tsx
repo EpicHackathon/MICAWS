@@ -886,7 +886,7 @@ export default function MindMap({
             className="show-all-toggle"
             aria-description={editMode ? 'Return to exploring the map.' : 'Double-click topics to edit their wording or drag to move them.'}
             aria-pressed={editMode}
-            onClick={toggleEditMode}
+            data-shortcut="edit" onClick={toggleEditMode}
           >
             {editMode ? 'Done editing' : 'Edit'}
           </button>
@@ -896,7 +896,7 @@ export default function MindMap({
           className="show-all-toggle"
           aria-description={fullView ? 'Return to the overview of roots and main topics.' : 'Expand every branch to show all topics and details.'}
           aria-pressed={fullView}
-          onClick={toggleShowAll}
+          data-shortcut="all" onClick={toggleShowAll}
         >
           {fullView ? 'Big picture' : 'Show all'}
         </button>
@@ -905,6 +905,7 @@ export default function MindMap({
             <button
               key={name}
               type="button"
+              data-shortcut={name}
               aria-description={layoutDescriptions[name]}
               aria-pressed={mapStyle === name}
               onClick={() => { cancelNavigation(); setMapStyle(name); }}
@@ -952,7 +953,7 @@ export default function MindMap({
         </ReactFlow>
       </div>
       {focusId && <div className="map-breadcrumb">
-          <button type="button" aria-description="Return to the previous map view." onClick={goUp}>← Back</button>
+          <button type="button" aria-description="Return to the previous map view." data-shortcut="back" onClick={goUp}>← Back</button>
           <span className="path" title={path.join(' › ')}>{path.join(' › ')}</span>
       </div>}
         {editMode && (
@@ -1006,9 +1007,9 @@ export default function MindMap({
               />
               {!confirmDelete ? (
                 <div className="edit-actions">
-                  <button type="submit" disabled={!!changedElsewhere || !onEdit} aria-description="Apply the edited title and summary." className="edit-save">Save</button>
+                  <button type="submit" disabled={!!changedElsewhere || !onEdit} aria-description="Apply the edited title and summary." data-shortcut="save" className="edit-save">Save</button>
                   <button type="button" className="edit-delete" aria-description="Review which topics would be removed." onClick={() => setConfirmDelete(true)}>Delete</button>
-                  <button type="button" aria-description="Close this editor." onClick={() => setEditingId(null)}>Close</button>
+                  <button type="button" data-shortcut="close" aria-description="Close this editor." onClick={() => setEditingId(null)}>Close</button>
                 </div>
               ) : (
                 <div className="edit-confirm">
@@ -1024,7 +1025,7 @@ export default function MindMap({
                     >
                       Yes, delete
                     </button>
-                    <button type="button" aria-description="Keep the topic and return to editing." onClick={() => setConfirmDelete(false)}>Cancel</button>
+                    <button type="button" data-shortcut="close" aria-description="Keep the topic and return to editing." onClick={() => setConfirmDelete(false)}>Cancel</button>
                   </div>
                 </div>
               )}

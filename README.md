@@ -127,6 +127,22 @@ retries use structural JSON comparisons to avoid PostgreSQL key-order conflicts.
 Generated results still undergo strict local validation of citations, bounds,
 and protected edits. Provider request allowances are not dollar spending limits.
 
+## Keyboard shortcuts
+
+Press **?** or open **Accessibility & reading → Keyboard shortcuts** in either workspace. Choose a binding and press a replacement, or choose **Off**. Escape cancels reassignment. Duplicate keys are rejected. Preferences are saved in this browser when storage is available.
+
+| Default | Action |
+| --- | --- |
+| E / A / F | Toggle Edit, toggle Show all, fit the map |
+| 1 / 2 / 3 | Tree, Linear, Bubble |
+| + / − | Zoom in or out |
+| Escape | Cancel delete confirmation, close the topic editor or return from a branch |
+| Ctrl+Enter | Save the open topic |
+| Shift+R / Shift+S | Start recording / stop and process in the live workspace |
+| ? | Open shortcut settings |
+
+Shortcuts follow available controls and pause in text fields, menus and media controls. Save topic also works in the topic title and summary. It can use Ctrl+Enter, Ctrl+Shift+Enter or Meta+Enter (Command+Enter on Mac). Fullscreen keeps Escape for the browser. Other actions accept letters, Shift with a letter, digits, +, − or ?.
+
 ## Accessibility and reading
 
 Both workspaces provide **Accessibility & reading** near the top. Larger text increases workspace lettering by 50%, including map labels and controls. Other options include

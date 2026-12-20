@@ -1,3 +1,5 @@
+import { newMeeting } from '../../src/shared/savedMeeting.js';
+import { mockMeeting } from '../../src/shared/mockMeeting.js';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -600,4 +602,167 @@ test('an open topic editor protects newer wording and offers a reload', async ({
   await editor.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(topic(page, 'stack')).toContainText('Reviewed title');
   await expect(editor.getByRole('alert')).toHaveCount(0);
+});
+
+test('map shortcuts follow the buttons and protect typing and browser commands', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  const press = (key: string) => page.keyboard.press(key);
+  const stack = topic(page, 'stack');
+  await expect(stack).toBeVisible();
+  for (const [key, style] of [['3','Bubble'], ['2','Linear'], ['1','Tree']]) {
+    await press(key);
+    await expect(button(page, style)).toHaveAttribute('aria-pressed', 'true');
+  }
+  await press('a');
+  await expect(topic(page, 'openai-gpt')).toBeVisible();
+  await press('a');
+  await expect(topic(page, 'openai-gpt')).toHaveCount(0);
+  await press('f');
+  const zoom = () => page.locator('.react-flow__viewport').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
+  const fitted = await zoom();
+  await press('+');
+  await expect.poll(zoom).toBeGreaterThan(fitted);
+  await press('-');
+  await expect.poll(zoom).toBeCloseTo(fitted, 3);
+  await press('+');
+  await press('f');
+  await expect.poll(zoom).toBeCloseTo(fitted, 3);
+  await stack.click();
+  await expect(stack).toHaveClass(/is-focus/);
+  await press('Escape');
+  await expect(topic(page, 'project')).toBeVisible();
+  await press('e');
+  await stack.dblclick();
+  const editor = page.locator('.edit-panel');
+  const title = editor.getByLabel('Title', { exact: true });
+  await title.fill('');
+  await title.pressSequentially('efa123+-?RS');
+  await expect(title).toHaveValue('efa123+-?RS');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(button(page, 'Tree')).toHaveAttribute('aria-pressed', 'true');
+  await title.press('Control+Enter');
+  await expect(stack).toContainText('efa123+-?RS');
+  await editor.getByRole('button', { name: 'Save', exact: true }).focus();
+  await press('Escape');
+  await expect(editor).toHaveCount(0);
+  await press('e');
+  await expect(button(page, 'Edit')).toBeVisible();
+  const input = page.getByLabel('New action item');
+  await input.pressSequentially('efa123+-?RS');
+  await input.press('Control+Enter');
+  await expect(input).toHaveValue('efa123+-?RS');
+  await expect(button(page, 'Edit')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => ['f','r','s','+','-','1'].every(key =>
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }))
+  ))).toBe(true);
+});
+
+test('shortcut preferences reject duplicates, persist, disable and reset', async ({ page }) => {
+  await loadSample(page);
+  await page.keyboard.press('?');
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(dialog).toBeVisible();
+  const change = dialog.getByRole('button', { name: /Change Toggle Edit mode/ });
+  await change.click();
+  await page.keyboard.press('a');
+  await expect(dialog.getByRole('status')).toContainText('already assigned');
+  await page.keyboard.press('k');
+  await expect(change).toHaveText('K');
+  await dialog.getByRole('button', { name: 'Disable Show all / Big picture shortcut' }).click();
+  await dialog.getByRole('button', { name: /Change Save topic/ }).click();
+  await page.keyboard.press('Control+Shift+Enter');
+  await expect(dialog.getByRole('button', { name: /Change Save topic/ })).toHaveText('Ctrl+Shift+Enter');
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await loadSample(page);
+  await page.keyboard.press('e');
+  await page.keyboard.press('a');
+  await expect(button(page, 'Edit')).toBeVisible();
+  await expect(button(page, 'Show all')).toBeVisible();
+  await page.keyboard.press('k');
+  await expect(button(page, 'Done editing')).toBeVisible();
+  await topic(page, 'stack').dblclick();
+  const title = page.locator('#edit-node-title');
+  await title.fill('Custom save');
+  await title.press('Control+Enter');
+  await expect(topic(page, 'stack')).toContainText('Tech Stack');
+  await title.press('Control+Shift+Enter');
+  await expect(topic(page, 'stack')).toContainText('Custom save');
+  await page.locator('.accessibility-tools summary').click();
+  await button(page, 'Keyboard shortcuts').click();
+  await dialog.getByText('Restore default shortcuts').click();
+  await expect(change).toHaveText('E');
+  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await dialog.getByText('Close', { exact: true }).click();
+  await page.keyboard.press('e');
+  await expect(button(page, 'Edit')).toBeVisible();
+});
+
+test('recording shortcuts respect microphone state and never capture while typing', async ({ page }) => {
+  await page.evaluate(() => {
+    const track = { stop() {}, addEventListener() {} };
+    const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => stream } });
+    Object.assign(window, {
+      AudioContext: class {
+        state = 'running';
+        audioWorklet = { addModule: async () => {} };
+        resume() {}
+        close() { return Promise.resolve(); }
+        createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+      },
+      AudioWorkletNode: class {
+        port = { onmessage: null as null | ((event: { data: { type: string } }) => void), close() {},
+          postMessage: () => this.port.onmessage?.({ data: { type: 'stopped' } }) };
+        connect() {}
+        disconnect() {}
+      }
+    });
+  });
+  const start = button(page, 'Start Recording'), stop = button(page, 'Stop & Process Stream');
+  const input = page.getByLabel('New action item');
+  await input.press('Shift+r');
+  await expect(start).toBeEnabled();
+  await start.focus();
+  await page.keyboard.press('Shift+r');
+  await expect(stop).toBeEnabled();
+  await input.press('Shift+s');
+  await expect(stop).toBeEnabled();
+  await stop.focus();
+  await page.keyboard.press('Shift+s');
+  await expect(start).toBeEnabled();
+  await expect(stop).toBeDisabled();
+});
+
+test('saved viewer shortcuts respect read-only access, search and custom preferences', async ({ page }) => {
+  await page.keyboard.press('?');
+  await page.getByRole('button', { name: /Change Bubble view shortcut/ }).click();
+  await page.keyboard.press('b');
+  await page.keyboard.press('Escape');
+  const id = '6692f265-367e-45eb-86f9-3565022835fd';
+  const meeting = { ...newMeeting({ id, title: 'Shortcut review', series: 'Test' }), state: mockMeeting };
+  await page.route('**/workspace', route => route.fulfill({ path: files.get('/')! }));
+  await page.route('**/api/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/config')) return route.fulfill({ json: { provider: 'mock', demo: true, embedOrigins: [] } });
+    if (path.endsWith('/demo-session')) return route.fulfill({ json: { token: 'test' } });
+    if (path.endsWith('/session')) return route.fulfill({ json: { role: 'viewer', meetingId: id, org: 'test' } });
+    if (path.endsWith(id)) return route.fulfill({ json: meeting });
+    await route.abort();
+  });
+  await page.goto(origin + '/workspace');
+  await button(page, 'Open sample workspace').click();
+  await expect(topic(page, 'stack')).toBeVisible();
+  await page.keyboard.press('b');
+  await expect(button(page, 'Bubble')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('e');
+  await expect(button(page, 'Done editing')).toHaveCount(0);
+  const search = page.getByLabel('Find something in this meeting');
+  await search.pressSequentially('a1ef?RS');
+  await expect(search).toHaveValue('a1ef?RS');
+  await expect(button(page, 'Bubble')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'Show all')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
