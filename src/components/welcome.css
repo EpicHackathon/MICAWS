@@ -1,0 +1,85 @@
+body:has(.welcome) {
+  margin: 0;
+  background: #f8f9f5;
+  color: #152f29;
+  font: 1rem/1.5 "Segoe UI", system-ui, sans-serif;
+  --green: #06634f;
+  --rule: #d8e0d8;
+}
+.welcome, .welcome * { box-sizing: border-box; }
+.welcome { margin: auto; width: min(88%, 1280px); padding-bottom: 4rem; }
+.welcome a { color: inherit; text-decoration: none; }
+.welcome header, .welcome nav, .welcome a, .example-map figcaption, .example-tree strong, .example-tree button {
+  display: flex; align-items: center; gap: .6rem;
+}
+.welcome header { justify-content: space-between; padding: 1.25rem 0; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
+.welcome .welcome-brand { font-size: 1.26rem; font-weight: 750; letter-spacing: -.045em; }
+.welcome-brand svg { padding: .3rem; background: #123e35; color: #c4f6d6; width: 2.2rem; height: 2.2rem; border-radius: .7rem; }
+.welcome nav { gap: clamp(1rem, 3vw, 2.75rem); font-weight: 550; font-size: .94rem; }
+.welcome nav a { min-height: 44px; gap: .3rem; }
+.welcome nav a:hover { text-decoration: underline; text-underline-offset: .35em; }
+.welcome :is(a, button):focus-visible { outline: 3px solid #087257; outline-offset: 5px; }
+.welcome-hero { display: grid; grid-template-columns: 5fr 6fr; align-items: center; gap: 5%; padding: clamp(4rem, 8vw, 8rem) 0; }
+.welcome-tag { display: flex; align-items: center; gap: .65rem; color: var(--green); font-size: .75rem; letter-spacing: .16em; text-transform: uppercase; font-weight: 700; }
+.welcome-tag i { width: .55rem; height: .55rem; border-radius: 50%; background: #128267; box-shadow: 0 0 0 4px #ddf0e7; margin-left: 4px; }
+.welcome h1 { margin: .26em 0; font-size: clamp(4rem, 7.45vw, 7rem); line-height: 1.07; letter-spacing: -.065em; font-weight: 620; }
+.welcome em { font-family: Georgia, serif; font-weight: 400; color: var(--green); letter-spacing: -.056em; }
+.welcome p { color: #4c605b; margin: 0; line-height: 1.62; text-wrap: pretty; }
+.welcome-hero p { max-width: 37ch; font-size: clamp(1.1rem, 1.55vw, 1.32rem); }
+.welcome .welcome-start { display: inline-flex; background: var(--green); color: white; font-size: 1.05rem; font-weight: 600; margin-top: 2rem; padding: 1rem 1.5rem; gap: 1.6rem; border-radius: 100px; }
+.welcome-start svg { transform: rotate(45deg); width: 1.3rem; height: 1.3rem; }
+.welcome .welcome-start:hover { background: #113a32; }
+.example-map {
+  margin: 0; border: 1px solid var(--rule); border-radius: 1.6rem; background: white;
+  box-shadow: 0 24px 64px -24px #17413138, 0 3px 6px #19392c06;
+  min-width: 0; position: relative;
+}
+.example-map::before { content: ""; position: absolute; inset: -9% -3%; background: radial-gradient(ellipse,#ccead9,transparent 70%); z-index: -1; }
+.example-map figcaption { padding: 1.1rem 1.5rem; font-weight: 650; }
+.example-map figcaption svg { color: var(--green); width: 1.3em; height: 1.3em; }
+.example-map figcaption span { margin-left: auto; font-weight: 400; font-size: .875rem; color: #50655f; }
+.example-tree { text-align: center; background: radial-gradient(#d4e0d8 .9px,transparent 1px) 0 0 / 16px 16px #f6faf7; border-block: 1px solid var(--rule); padding: 2.6rem 4%; }
+.example-tree strong, .example-tree button, .example-branches span { border-radius: .85rem; padding: .85rem 1.1rem; box-shadow: 0 3px 5px #153e320d; }
+.example-tree strong { width: fit-content; margin: auto; background: #123e35; color: white; font-size: 1.1rem; font-weight: 600; }
+.example-tree strong svg { color: #a2efc7; width: 1.4em; height: 1.4em; }
+.example-tree > svg { display: block; width: 100%; height: 3.4rem; fill: none; stroke: #82a79b; stroke-width: 1.7; }
+.example-branches { display: grid; grid-template-columns: repeat(3, 1fr); }
+.example-branches > div { --fill: #dbf4e5; --ink: #125946; }
+.example-branches > div:nth-child(2) { --fill: #ede7ff; --ink: #52408d; }
+.example-branches > div:last-child { --fill: #ffe9cd; --ink: #8b4618; }
+.example-tree button { justify-content: center; margin: auto; min-height: 44px; font: 600 1rem "Segoe UI",system-ui,sans-serif; color: var(--ink); background: var(--fill); border: 1px solid color-mix(in srgb,var(--ink) 20%,transparent); cursor: pointer; }
+.example-tree button:is(:hover,[aria-pressed=true]) { border-color: currentColor; box-shadow: 0 0 0 3px var(--fill); }
+.example-branches span { display: inline-block; background: white; border: 1px solid var(--rule); padding: .48rem .9rem; font-size: .92rem; position: relative; margin-top: 1.8rem; }
+.example-branches span::before { content: ""; position: absolute; bottom: 100%; height: 1.8rem; left: 50%; border-left: 1.5px solid #82a79b; }
+.example-source { padding: 1.15rem 1.6rem; display: grid; gap: .38rem; }
+.example-source div { display: flex; align-items: center; gap: .75rem; }
+.example-source time { color: #526b62; font-size: .83rem; font-variant-numeric: tabular-nums; }
+.example-source blockquote { margin: 0; color: #384f49; min-height: 3em; }
+#guide { display: grid; grid-template-columns: repeat(3,1fr); border-top: 1px solid var(--rule); padding-top: 2.5rem; }
+#guide article { padding: 0 12%; border-left: 1px solid var(--rule); }
+#guide article:first-child { padding-left: 0; border: none; }
+#guide article:last-child { padding-right: 0; }
+#guide svg { font-size: 1.65rem; color: var(--green); }
+#guide h2 { font-size: 1.22rem; letter-spacing: -.03em; margin: .5rem 0; }
+body:has(.welcome) .workspace-button-hint { position: fixed; padding: .45rem .75rem; border-radius: .5rem; background: #133c33; font-size: .9rem; color: white; max-width: 85vw; pointer-events: none; }
+@media(max-width: 1100px) {
+  .example-tree button { padding-inline: .55rem; gap: .3rem; }
+  .example-tree { padding-inline: 2%; }
+}
+@media(max-width: 900px) {
+  .welcome-hero, #guide { grid-template-columns: 1fr; gap: 2rem; }
+  .welcome-hero { padding: 3rem 0; }
+  .welcome { width: min(92%, 620px); }
+  #guide article { border: none; padding: 0; }
+  .welcome h1 { font-size: clamp(3.45rem, 14vw, 5.4rem); }
+  .welcome nav { font-size: .86rem; }
+}
+@media(max-width: 540px) {
+  .welcome header { padding: .75rem 0; }
+  .welcome nav a:first-child { display: none; }
+  .example-map figcaption { padding: 1rem; font-size: .95rem; }
+  .example-tree { padding-block: 1.7rem; }
+  .example-tree button { flex-direction: column; font-size: .88rem; gap: .25rem; padding: .55rem; }
+  .example-branches span { padding: .4rem; font-size: .8rem; }
+  .example-source { padding: 1rem; }
+}

@@ -1,9 +1,10 @@
+import WorkspaceIcon from './WorkspaceIcon';
 import React, { useRef, useState } from 'react';
 import type { MeetingState } from '../shared/meetingSchema';
 import type { MeetingSummary } from '../shared/summarySchema';
 import type { MeetingEditHandler, TranscriptSegment } from './meetingTypes';
 import MindMap from './MindMap';
-import TranscriptPanel from './TranscriptPanel.tsx';
+import TranscriptPanel, { type ReadingPreferences } from './TranscriptPanel.tsx';
 import { mockMeeting } from '../shared/mockMeeting.js';
 import './meetingLayout.css';
 import MeetingOutline from './MeetingOutline.tsx';
@@ -35,6 +36,7 @@ type Props = {
   onRegenerateSummary?: () => void;
   mapTools?: React.ReactNode;
   transcriptTools?: React.ReactNode;
+  reading?: ReadingPreferences;
   hideSummary?: boolean;
   onSelectNode?: (node: MeetingState['nodes'][number]) => void;
   taskEvidence?: (task: MeetingState['actionItems'][number]) => React.ReactNode;
@@ -44,7 +46,7 @@ export default function MeetingView({
   state: liveState, onEdit: onLiveEdit, onEditingChange, pendingCount = 0,
   segments = [], isRecording = false, devMode = false, summary = { status: 'idle', data: null, error: null },
   onSeek, translations, translationLanguage, onRegenerateSummary,
-  mapTools, transcriptTools, hideSummary = false, onSelectNode, taskEvidence,
+  mapTools, transcriptTools, reading, hideSummary = false, onSelectNode, taskEvidence,
 }: Props) {
   // Transcript side panel: width (drag the handle) and hide/show.
   const layoutRef = useRef<HTMLDivElement>(null);
@@ -92,18 +94,22 @@ export default function MeetingView({
   return (
     // data-topic-count: lets the tests see how many topics there are (no visible heading anymore)
     <section aria-label="Meeting results" data-topic-count={nodes.length}>
-      {devMode && (
-        <button aria-description="Switch between the sample map and the live meeting." type="button" onClick={() => { onEditingChange?.(false); setShowSample(current => !current); }}>
-          {showSample ? 'Back to live meeting' : 'Load sample meeting'}
-        </button>
-      )}
       <div className="meeting-layout" ref={layoutRef}>
         <div id="help-map" tabIndex={-1} className="meeting-map-area">
-            <div className="panel-heading"><div><span className="eyebrow">Explore ideas</span><h2>Mind map</h2></div>{!showSample && mapTools}</div>
+            <div className="panel-heading">
+              {hideSummary ? <div><span className="eyebrow">Explore ideas</span><h2>Mind map</h2></div>
+                : <h2><WorkspaceIcon name="map"/>Mind map</h2>}
+              {devMode && (
+                <button aria-description="Switch between the sample map and the live meeting." type="button" onClick={() => { onEditingChange?.(false); setShowSample(current => !current); }}>
+                  {showSample ? 'Back to live meeting' : 'Load sample meeting'}
+                </button>
+              )}
+              {!showSample && mapTools}
+            </div>
             {!nodes.length ? (
                 // empty map box (same size as the map) with the message centered inside
                 <div className="mindmap-frame mindmap-empty">
-                    <div><span className="empty-map-symbol" aria-hidden="true">✧</span><h3>Give your ideas room to grow.</h3><p>No topics yet. Press Start Recording and the mind map will grow as people talk.</p><p className="empty-hint">You can also type a thought in the transcript panel.</p></div>
+                    <div><span className="empty-map-symbol" aria-hidden="true">{hideSummary ? '✧' : <WorkspaceIcon name="map"/>}</span><h3>Give your ideas room to grow.</h3><p>No topics yet. Press Start Recording and the mind map will grow as people talk.</p><p className="empty-hint">You can also type a thought in the transcript panel.</p></div>
                 </div>
             ) : (
                 <div className="mindmap-frame">
@@ -140,11 +146,12 @@ export default function MeetingView({
           className={'transcript-side' + (transcriptHidden ? ' collapsed' : '')}
           style={{ width: transcriptHidden ? undefined : transcriptWidth }}
         >
+          {reading && !transcriptHidden && <h2 className="live-transcript-heading"><WorkspaceIcon name="transcript"/>Transcript</h2>}
           <button aria-description="Show or hide the transcript beside the map." type="button" className="transcript-toggle" aria-expanded={!transcriptHidden} onClick={() => setTranscriptHidden(current => !current)}>
             {transcriptHidden ? 'Show transcript' : 'Hide transcript'}
           </button>
           {!transcriptHidden && <div className="transcript-tools">{transcriptTools}</div>}
-          {!transcriptHidden && <TranscriptPanel segments={segments} isRecording={isRecording} onSeek={onSeek} translations={translations} translationLanguage={translationLanguage} />}
+          {!transcriptHidden && <TranscriptPanel preferences={reading} segments={segments} isRecording={isRecording} onSeek={onSeek} translations={translations} translationLanguage={translationLanguage} />}
         </aside>
       </div>
       <MeetingOutline state={state} onEdit={onEdit} onRejected={id => setOutlineFailure({ id })}/>
@@ -152,7 +159,7 @@ export default function MeetingView({
         {/* End-of-meeting summary (appears after you stop recording, when the map has caught up) */}
         {!showSample && !hideSummary && (
           <section aria-label="Meeting summary" id="help-summary" tabIndex={-1} className="meeting-summary" aria-live="polite">
-            <h2>Meeting summary</h2>
+            <h2><WorkspaceIcon name="notes"/>Meeting summary</h2>
             {summary.status === 'idle' ? <p className="summary-status">The highlights will appear here when recording finishes and your map is up to date.</p> : <button aria-description="Generate fresh highlights from the current meeting." type="button" onClick={onRegenerateSummary} disabled={isRecording || pendingCount > 0 || summary.status === 'loading'}>Regenerate summary</button>}
             {summary.status === 'loading' && !summary.data && <p className="summary-status">Writing the summary…</p>}
             {summary.status === 'loading' && summary.data && <p className="summary-status">Updating the summary…</p>}
@@ -176,7 +183,7 @@ export default function MeetingView({
           </section>
         )}
         <section aria-label="Meeting action items" id="help-tasks" tabIndex={-1} className="meeting-action-card">
-          <h2>Meeting action items ({actionItems.length})</h2>
+          <h2>{!hideSummary && <WorkspaceIcon name="tasks"/>}Meeting action items ({actionItems.length})</h2>
           {onEdit && <form className="manual-action" onSubmit={event => {
             event.preventDefault();
             const form = event.currentTarget;

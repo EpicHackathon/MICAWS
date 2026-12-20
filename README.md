@@ -2,9 +2,11 @@
 
 MICAWS is a meeting workspace that turns speech and typed meeting text into a transcript, an editable mind map, action items, and a summary. Use it during a meeting to organize the discussion, or revisit a saved meeting to see what was decided and where it came up.
 
+On a live-enabled server, start at `/`. Select a topic in the example to read the matching sample quote, then choose **Open workspace**. The sample stays separate from your meeting. The live workspace offers a five-step tour on the first visit. **Finish**, **Skip tour**, or Escape dismisses it. Your browser remembers dismissal when storage is available. Use **Help → Take the tour** to replay it. No recording starts during the tour.
+
 | Workspace | What you can do |
 | --- | --- |
-| **Live meeting** at `/` | Record from your microphone, type meeting text, attach PDF, PowerPoint, or text files, edit the mind map, translate the transcript, and play back or download a WAV recording. |
+| **Live meeting** at `/?live` | Record from your microphone, type meeting text, attach PDF, PowerPoint, or text files, edit the mind map, translate the transcript, and play back or download a WAV recording. |
 | **Saved meetings** at `/workspace` | Reopen meetings, correct transcripts, follow source links, track decisions and tasks, and review related meetings. With a configured AI provider, ask questions and get answers that cite the transcript. |
 
 Live recordings and attachments stay in browser memory. The saved workspace uses PostgreSQL for persistence. Partner integrations can submit transcripts and upload recordings that match the transcript timestamps.
@@ -26,7 +28,7 @@ npm run build
 npm run demo:saved
 ```
 
-Open <http://127.0.0.1:8081/workspace>, select **Open sample workspace**, and open **Launch planning**. Use <http://127.0.0.1:8081/?dev> to try the live workspace on the same server. Try correcting a transcript passage, following a source link, or changing a task’s progress.
+Open <http://127.0.0.1:8081/workspace>, select **Open sample workspace**, and open **Launch planning**. Use <http://127.0.0.1:8081/?dev> and choose **Open workspace** to try the live workspace on the same server. Try correcting a transcript passage, following a source link, or changing a task’s progress.
 
 The demo uses synthetic data and in-memory storage. You can run it without a microphone, API keys, or a PostgreSQL server. Changes disappear when you stop the demo.
 
@@ -39,7 +41,9 @@ cp -n .env.example .env.local
 npm run dev
 ```
 
-With `MEETING_MOCK=true`, open <http://localhost:5173/?dev> and select **Send sample batch** to see how the map updates.
+With `MEETING_MOCK=true`, open <http://localhost:5173/?dev> and choose **Open workspace → Extras → Send sample batch** to see how the map updates. The demo flag carries through to `/?dev&live`. **Load sample meeting** beside the map lets you explore a separate example without sending a batch.
+
+In the live workspace, **Extras** also contains color themes and **Reset session**. Open **Accessibility & language** for speech detection, transcript translation, map and summary language, **Pause following**, and **Announce new lines**. Closing the menu keeps your choices. **Show accessible outline and keyboard editing** makes the outline available below the map and is remembered in this browser. The skip link also opens it on demand. Saved meetings retain their existing controls.
 
 To process your own meeting text, set `MEETING_MOCK=false` and configure a provider in `.env.local`.
 
@@ -101,11 +105,12 @@ After `npm ci`, run `npm run check:ui`. On Windows the suite uses installed Micr
 
 The command builds the current checkout and runs each check in a fresh browser context at 1280 × 850 and 390 × 850. It serves the production files directly to the browser and blocks API and external requests. Checks use the sample meeting and an empty local meeting.
 
+- **Welcome and first visit** check the interactive example, regular and demo entry, tour highlights, keyboard dismissal, replay, Extras, and transcript reading options.
 - **Branch navigation** checks single-click exploration, child and grandchild visibility, Back, and double-click editing.
 - **Map dragging and transitions** check small-drag protection, insertion markers, same-level and cross-parent insertion, detachment, whole-tree movement, bubble orbiting, and camera stability during focus.
 - **Layout geometry** checks card separation and edge crossings in every format, including Show all.
 - **Manual edits** check action-item creation and editing, rejected wording, and the five-level limit.
-- **Larger text** checks 50% growth for a map label and a control, icon containment, and page width.
+- **Larger text** checks 50% growth for a map label and a control, icon containment, and page width. Additional checks cover the task form from 320 to 1536 pixels.
 - **Map background and controls** compares rendered dot patterns across all four themes, then checks fullscreen, zoom, fit, and control placement.
 
 For a focused run, use `npm run check:ui -- --grep "branch navigation"`. Add `--project mobile-390` to test only the narrow viewport. A failed check reports its viewport and assertion. Screenshots and Playwright traces are written under `.cache/ui-checks/`; open a trace with `npx playwright show-trace <path-to-trace.zip>`.
@@ -115,8 +120,7 @@ For a focused run, use `npm run check:ui -- --grep "branch navigation"`. Add `--
 [MIT](LICENSE)
 ## In-page instructions
 
-Both workspaces include a collapsible **How to use this workspace** guide near
-the top. Each topic includes jump links to the relevant controls. Links reveal
+Open **Help** in the live workspace or **How to use this workspace** in saved meetings. Each topic includes jump links to the relevant controls. Links reveal
 collapsed sections and move keyboard focus; unavailable controls are labeled.
 Navigation does not start recording, submit forms, or discard pending work.
 Future functionality changes must update this guide and the README together.
@@ -135,7 +139,7 @@ On GitHub, open **Actions → Push summary** and select a run to see the revisio
 
 ## Keyboard shortcuts
 
-Press **Shift + /** (**?** on US keyboards) or open **Accessibility & reading → Keyboard shortcuts** in either workspace. Choose a binding and press a replacement, or choose **Disable** to pause that shortcut. A Disabled label and crossed-out key show which shortcuts are paused. **Enable** restores the previous key if available, or prompts for a replacement. Escape cancels reassignment. Duplicate keys are rejected. Preferences are saved in this browser when storage is available.
+Press **Shift + /** (**?** on US keyboards) or open **Keyboard shortcuts** under **Accessibility & language** in live meetings or **Accessibility & reading** in saved meetings. Choose a binding and press a replacement, or choose **Disable** to pause that shortcut. A Disabled label and crossed-out key show which shortcuts are paused. **Enable** restores the previous key if available, or prompts for a replacement. Escape cancels reassignment. Duplicate keys are rejected. Preferences are saved in this browser when storage is available.
 
 | Default | Action |
 | --- | --- |
@@ -152,7 +156,7 @@ Shortcuts follow available controls and pause in text fields, menus and media co
 
 ## Accessibility and reading
 
-Both workspaces provide **Accessibility & reading** near the top. Larger text increases workspace lettering by 50%, including map labels and controls. Other options include
+Use **Accessibility & language** in live meetings or **Accessibility & reading** in saved meetings. Larger text increases workspace lettering by 50%, including map labels and controls. Other options include
 stronger contrast and reduced motion. Preferences are saved only
 in this browser; if storage is blocked, they still work for the current visit.
 Reset reading preferences does not reset your meeting. Device reduced-motion

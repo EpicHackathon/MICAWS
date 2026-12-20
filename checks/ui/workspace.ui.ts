@@ -11,7 +11,7 @@ for (const name of readdirSync(join(dist, 'assets'))) {
   files.set('/assets/' + name, join(dist, 'assets', name));
 }
 
-test.beforeEach(async ({ context, page }) => {
+test.beforeEach(async ({ context, page }, testInfo) => {
   // Only the built page and its assets can be served, even if provider keys are configured.
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -19,7 +19,10 @@ test.beforeEach(async ({ context, page }) => {
     if (file) await route.fulfill({ path: file });
     else await route.abort();
   });
-  await page.goto(origin + '/?dev');
+  if (testInfo.title.startsWith('welcome page')) return;
+  await page.addInitScript(() => localStorage.setItem('micaws.liveTour.v1', 'seen'));
+  await page.goto(origin + '/?dev&live');
+  await page.locator('.live-session').waitFor();
 });
 
 test.afterEach(async ({ page }) => {
@@ -130,6 +133,19 @@ test('larger text — labels grow by half and icons fit their boxes', async ({ p
   await expectNoHorizontalOverflow(page);
 });
 
+test('larger text fits the live controls and task form at intermediate widths', async ({ page }, info) => {
+  await page.locator('.accessibility-tools summary').click();
+  await setLargerText(page, true);
+  for (const width of info.project.name.startsWith('mobile') ? [320, 768] : [940, 1024, 1536]) {
+    await page.setViewportSize({ width, height: 820 });
+    await expectNoHorizontalOverflow(page);
+    const input = (await page.getByLabel('New action item').boundingBox())!;
+    const card = (await page.locator('#help-tasks').boundingBox())!;
+    expect(input.x + input.width).toBeLessThanOrEqual(card.x + card.width);
+    await expect(page.locator('.mindmap-empty h3')).toBeVisible();
+  }
+});
+
 // Two periods in each direction let us verify that actual painted pixels form a
 // repeating dot pattern. A histogram tolerates different offsets of the grid.
 async function dotPatch(surface: Locator) {
@@ -163,7 +179,9 @@ async function dotPatch(surface: Locator) {
 test('map background and controls — dotted canvas, fullscreen and fit', async ({ page }) => {
   for (const theme of ['Neutral', 'Warm', 'Cool', 'Dark']) {
     await test.step(theme + ' background', async () => {
+      await page.locator('.live-extras summary').click();
       await button(page, theme).click();
+      await page.keyboard.press('Escape');
       const empty = await dotPatch(page.locator('.mindmap-empty'));
       expect(Object.keys(empty.counts).length, 'Dots must be distinguishable from the background').toBeGreaterThan(1);
       expect(empty.repeating, 'Empty map should show a repeating 20px grid').toBe(true);
@@ -602,6 +620,9 @@ test('an open topic editor protects newer wording and offers a reload', async ({
   const editor = page.locator('.edit-panel');
   const title = editor.getByLabel('Title', { exact: true });
   await title.fill('My unsaved draft');
+  await page.locator('.accessibility-tools summary').click();
+  await page.locator('.enable-outline').check();
+  await page.locator('.accessibility-tools summary').click();
   const outline = page.locator('#help-outline');
   await outline.locator(':scope > summary').click();
   await outline.getByText('Edit Tech Stack', { exact: true }).click();
@@ -814,6 +835,7 @@ test('shortcut labels, popup hints and disabled custom keys survive a reload', a
   await expect(change.locator('s')).toHaveCSS('text-decoration-line', 'line-through');
   await expect(enable).toBeEnabled();
   await page.reload();
+  await page.locator('.live-session').waitFor();
   await open();
   await expect(enable).toHaveText('Enable');
   await expect(change.locator('s')).toHaveText('K');
@@ -975,4 +997,99 @@ test('hover drag carries roots and enforces maximum depth in reduced motion', as
   await expect(delivery).toHaveClass(/shape-detail/);
   await expect(page.locator('.edit-hint')).toContainText('inside “React frontend”');
   await expect(page.locator('.react-flow__node').filter({ hasText: 'Handoff' })).toBeVisible();
+});
+
+test('welcome page leads to a one-time live tour and preserves demo tools', async ({ page }) => {
+  await page.goto(origin + '/?dev');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Meetings');
+  await expectNoHorizontalOverflow(page);
+  await expect(page.locator('.live-tour')).toHaveCount(0);
+  await expect(page.locator('link[href*="Workspaces"]')).toHaveCount(0);
+  await button(page, 'Design').press('Enter');
+  await expect(page.locator('blockquote')).toContainText('Friday');
+  await button(page, 'Outreach').click();
+  await expect(page.locator('blockquote')).toContainText('invite list');
+  await page.getByRole('link', { name: 'Open workspace' }).click();
+  await expect(page).toHaveURL(origin + '/?dev&live');
+  const tour = page.locator('.live-tour');
+  const steps = ['[data-shortcut=start]', '.manual-input summary', '#help-map .panel-heading', '#help-tasks h2', '#help-recording h2'];
+  for (const [i, selector] of steps.entries()) {
+    await expect(tour).toContainText((i+1) + ' of 5');
+    await expect(page.locator(selector)).toBeInViewport();
+    const target = (await page.locator(selector).boundingBox())!;
+    const panel = (await tour.boundingBox())!;
+    const halo = (await page.locator('.tour-highlight').boundingBox())!;
+    expect(Math.abs(halo.y + 6 - target.y)).toBeLessThan(2);
+    expect(panel.y >= target.y + target.height || panel.y + panel.height <= target.y).toBe(true);
+    await expectNoHorizontalOverflow(page);
+    if (i === 1) {
+      await button(page, 'Back').click();
+      await expect(tour).toContainText('1 of 5');
+      await button(page, 'Next').click();
+    }
+    await button(page, i === 4 ? 'Finish' : 'Next').click();
+  }
+  await expect(tour).toHaveCount(0);
+  await expect(button(page, 'Start Recording')).toBeEnabled();
+  await page.reload();
+  await expect(button(page, 'Load sample meeting')).toBeVisible();
+  await expect(tour).toHaveCount(0);
+  await page.locator('.workspace-help > summary').press('Enter');
+  await button(page, 'Take the tour').click();
+  await expect(tour).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tour).toHaveCount(0);
+  await page.locator('.live-extras summary').press('Enter');
+  await expect(button(page, 'Send sample batch 1')).toBeEnabled();
+  await expect(button(page, 'Reset session')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Reset session')).toBeHidden();
+  await button(page, 'Hide transcript').click();
+  await button(page, 'Show transcript').click();
+  await expect(page.locator('.manual-input')).toBeVisible();
+  const options = page.locator('.accessibility-tools summary');
+  await expect(options).toHaveText('Accessibility & language');
+  const languages = page.locator('.language-settings select');
+  await expect(languages).toHaveCount(3);
+  for (const select of await languages.all()) await expect(select).toBeHidden();
+  const outline = page.locator('#help-outline');
+  await expect(outline).toBeHidden();
+  const announce = page.locator('.transcript-reading-controls button[aria-pressed]');
+  await expect(page.locator('.transcript-reading-controls button').first()).toBeHidden();
+  await expect(announce).toBeHidden();
+  await options.press('Enter');
+  await expectNoHorizontalOverflow(page);
+  for (const select of await languages.all()) await expect(select).toBeVisible();
+  await languages.first().selectOption('fr');
+  await page.locator('.enable-outline').check();
+  await expect(outline).toBeVisible();
+  await button(page, 'Pause following').click();
+  await announce.click();
+  await options.click();
+  await expect(announce).toBeHidden();
+  await options.press('Space');
+  await expect(languages.first()).toHaveValue('fr');
+  await expect(announce).toHaveAttribute('aria-pressed', 'true');
+  await expect(button(page, 'Follow latest')).toBeVisible();
+  await page.reload();
+  await expect(outline).toBeVisible();
+  await options.click();
+  await page.locator('.enable-outline').uncheck();
+  await expect(outline).toBeHidden();
+  await page.getByRole('link', { name: 'Skip to accessible outline' }).press('Enter');
+  await expect(outline).toBeFocused();
+  await expect(outline).toHaveAttribute('open', '');
+});
+
+test('welcome page standard entry keeps demo controls out and remembers Skip tour', async ({ page }) => {
+  await page.goto(origin + '/');
+  await page.getByRole('link', { name: 'Open workspace' }).press('Enter');
+  await expect(page).toHaveURL(origin + '/?live');
+  await button(page, 'Skip tour').click();
+  await page.reload();
+  await expect(button(page, 'Start Recording')).toBeInViewport();
+  await expect(page.locator('.live-tour')).toHaveCount(0);
+  await expect(page.locator('#help-map')).toBeInViewport();
+  await expect(button(page, 'Load sample meeting')).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
 });

@@ -13,7 +13,23 @@ export function transcriptLanguageTag(language = '') {
 
 // Live transcript in the side panel. Scrolls on its own and follows the newest line,
 // unless you've scrolled up to reread something (then it leaves you where you are).
+export function useReadingPreferences() {
+  const [follow, setFollow] = useState(true);
+  const [announce, setAnnounce] = useState(false);
+  const readingControls = (
+    <div className="transcript-reading-controls" aria-label="Transcript reading controls">
+      <button aria-description="Toggle automatic scrolling as new transcript lines arrive." type="button" onClick={() => setFollow(value => !value)}>{follow ? 'Pause following' : 'Follow latest'}</button>
+      <button aria-description="Toggle screen reader announcements for incoming passages." type="button" aria-pressed={announce} onClick={() => setAnnounce(value => !value)}>Announce new lines</button>
+    </div>
+  );
+
+  return { follow, setFollow, announce, readingControls };
+}
+
+export type ReadingPreferences = ReturnType<typeof useReadingPreferences>;
+
 type Props = {
+  preferences?: ReadingPreferences;
   segments?: TranscriptSegment[];
   isRecording?: boolean;
   onSeek?: (seconds: number) => void;
@@ -21,10 +37,10 @@ type Props = {
   translationLanguage?: string;
 };
 
-export default function TranscriptPanel({ segments = [], isRecording = false, onSeek, translations = [], translationLanguage }: Props) {
+export default function TranscriptPanel({ preferences, segments = [], isRecording = false, onSeek, translations = [], translationLanguage }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const [follow, setFollow] = useState(true);
-  const [announce, setAnnounce] = useState(false);
+  const local = useReadingPreferences();
+  const { follow, setFollow, announce, readingControls } = preferences ?? local;
   const [announcement, setAnnouncement] = useState('');
   const previousCount = useRef(segments.length);
 
@@ -52,16 +68,13 @@ export default function TranscriptPanel({ segments = [], isRecording = false, on
     // Labelled "Transcript" only once something has been said (an empty panel isn't a transcript yet).
     <section className="transcript-panel" aria-label={segments.length ? 'Transcript' : 'Transcript (empty)'}>
       <header className="transcript-head">
-        <h3>Transcript</h3>
+        {!preferences && <h3>Transcript</h3>}
         <span className="transcript-count">
           {isRecording && <span className="transcript-live" aria-hidden="true" />}
           {segments.length} line{segments.length === 1 ? '' : 's'}
         </span>
       </header>
-      <div className="transcript-reading-controls" aria-label="Transcript reading controls">
-        <button aria-description="Toggle automatic scrolling as new transcript lines arrive." type="button" onClick={() => setFollow(value => !value)}>{follow ? 'Pause following' : 'Follow latest'}</button>
-        <button aria-description="Toggle screen reader announcements for incoming passages." type="button" aria-pressed={announce} onClick={() => setAnnounce(value => !value)}>Announce new lines</button>
-      </div>
+      {!preferences && readingControls}
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
       <div aria-label="Transcript passages" role="region" className="transcript-scroll" ref={scroller} onScroll={handleScroll} tabIndex={0}>
         {segments.length === 0 ? (

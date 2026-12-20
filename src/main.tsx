@@ -1,20 +1,17 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App';
 import ButtonHint from './components/ButtonHint';
-import SavedWorkspace from './components/SavedWorkspace.tsx';
-import './styles.css';
-import './workspace.css';
+import Welcome from './components/Welcome';
 
-const root = document.getElementById('root');
+const Workspaces = lazy(() => import('./Workspaces'));
+const params = new URLSearchParams(location.search);
+const saved = location.pathname === '/workspace';
+const live = params.has('live');
+if (saved || live) document.title = saved ? 'Saved meetings · MICAWS' : 'Live meeting · MICAWS';
 
-if (!root) {
-  throw new Error('Root element not found');
-}
-
-createRoot(root).render(
-  <>
-    <ButtonHint />
-    {window.location.pathname === '/workspace' ? <SavedWorkspace /> : <App />}
-  </>
-);
+createRoot(document.getElementById('root')!).render(<>
+  <ButtonHint />
+  {saved || live
+    ? <Suspense fallback={<p role="status">Opening workspace…</p>}><Workspaces /></Suspense>
+    : <Welcome />}
+</>);

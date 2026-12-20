@@ -1,3 +1,4 @@
+import WorkspaceIcon from './WorkspaceIcon';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { MeetingMaterial } from '../services/meetingMaterials';
 import { addMeetingMaterial, extractMeetingMaterial } from '../services/meetingMaterials.js';
@@ -69,7 +70,7 @@ export default function MeetingMaterials({ materials = [], onChange }: Props) {
 
   return <section aria-label="Supporting materials" id="help-materials" tabIndex={-1} className="meeting-materials">
     <span className="eyebrow">Bring more context</span>
-    <h2>Supporting materials</h2>
+    <h2><WorkspaceIcon name="attach"/>Supporting materials</h2>
     <p>Give your meeting a head start with a document or slide deck.</p>
     <details className="material-help"><summary>Formats, limits & privacy</summary><p id={descriptionId}>Add PDF, PPTX or UTF-8 TXT background context (10 MB and 50 pages per file; 3 files maximum).
       Text is held in this tab until reset or reload. Extracted text is sent to your configured AI provider; Gemini sends it to Google, while local Ollama processes it locally.
