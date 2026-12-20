@@ -164,12 +164,12 @@ export default function KeyboardShortcuts() {
       <p>Select a key to change it. Disable pauses a shortcut and Enable restores its key. Recording controls apply to the live workspace. Only Save topic works while typing in a topic title or summary.</p>
       {temporary && <p role="alert">Browser storage is unavailable. Changes apply to this tab only.</p>}
       <div className="shortcut-list">
-        {names.map(name => <div key={name} className="shortcut-row">
-          <span>{actions[name][0]}</span>
-          <button type="button" aria-label={`Change ${actions[name][0]} shortcut, ${displayKey(bindings[name]) || 'disabled'}`}
+        {names.map(name => <div key={name} className="shortcut-row" data-disabled={!bindings[name]}>
+          <span>{actions[name][0]}{!bindings[name] && <strong>Disabled</strong>}</span>
+          <button type="button" aria-label={`Change ${actions[name][0]} shortcut, ${bindings[name] ? displayKey(bindings[name]) : 'disabled, previous key ' + displayKey(disabled[name] || defaults[name])}`}
             aria-description={capture === name ? 'Cancel changing this shortcut.' : 'Press a new key after choosing this button. Escape cancels.'}
             aria-pressed={capture === name} onClick={() => { setMessage(''); setCapture(capture === name ? null : name); }}>
-            {capture === name ? 'Press a key' : displayKey(bindings[name]) || 'Disabled'}
+            {capture === name ? 'Press a key' : bindings[name] ? displayKey(bindings[name]) : <s>{displayKey(disabled[name] || defaults[name])}</s>}
           </button>
           <button type="button"
             aria-label={(bindings[name] ? 'Disable ' : 'Enable ') + actions[name][0] + ' shortcut'}

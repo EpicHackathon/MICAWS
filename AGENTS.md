@@ -15,3 +15,4 @@
 - Give every new and existing button a useful popup description on hover and keyboard focus. Use aria-description with ButtonHint and check that hints appear above dialogs and fullscreen content.
 - Review README on every change and update it alongside affected behavior, controls, setup or workflows.
 - Keep one user-facing CHANGELOG.md entry per push, grouping local changes under Unpushed. Before an authorized push, review the complete outgoing range, finalize that section with the date and branch, and include it in the push. Do not push solely to publish documentation.
+- Review every feature from the user's perspective. Check what people will think each control does, whether they can see its current state, and how they can undo or recover from an action. Verify those expectations in context.

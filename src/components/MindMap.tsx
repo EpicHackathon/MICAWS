@@ -762,7 +762,7 @@ export default function MindMap({
       selected: node.id === selectedNodeId,                         // Micah: highlight the box shown in the details panel
       draggable: rootIds.has(node.id) ? !focusId : editMode || (mapStyle === 'bubble' && node.id !== focusId),
       ariaLabel: node.label + (hasUnread ? ', has new updates' : '') + ', importance ' + node.importance + ' out of 5.'
-        + (editMode ? ' Select to highlight. Double-click to edit.' : ' Select to open.'),
+        + (editMode ? (clickable && !fullView ? ' Click to open branch. Double-click to edit.' : ' Click to highlight. Double-click to edit.') : ' Select to open.'),
       sourcePosition: lineSides.source as FlowPosition,
       targetPosition: lineSides.target as FlowPosition,
     };
@@ -774,14 +774,27 @@ export default function MindMap({
     return () => window.clearTimeout(timer);
   }, [leaving]);
 
+  // Keep the target still until a second press can claim the click for editing.
+  const pendingExplore = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(pendingExplore.current), [allNodes, focusId, editMode, mapStyle, showAll]);
+
   function cancelNavigation() {
+    window.clearTimeout(pendingExplore.current);
     setLeaving(null);
   }
 
   function handleNodeClick(_event: React.MouseEvent, node: Node) {
     cancelNavigation();
-    if (editMode) { selectEdit(node.id); setEditingId(null); return; }
-    const explore = () => {
+    if (editMode) {
+      selectEdit(node.id);
+      setEditingId(null);
+      if (fullView || node.id === focusId || !hasKids(node.id)) return;
+      pendingExplore.current = window.setTimeout(explore, 350);
+      return;
+    }
+    explore();
+
+    function explore() {
       setEditingId(null);
       onSelectNode?.(node.id);
       markRead([node.id]);
@@ -803,8 +816,7 @@ export default function MindMap({
       focusHistory.current.push(focusId);
       setShowAll(false);
       setFocusId(node.id);
-    };
-    explore();
+    }
   }
 
   function handleDoubleClick(_event: React.MouseEvent, node: Node) {
@@ -823,7 +835,7 @@ export default function MindMap({
   }
 
   // Click empty space -> up one level (does nothing in the big picture / Show all).
-  // In edit mode it just closes the edit panel.
+  // Also clear the edit selection and close any open editor.
   function handlePaneClick() {
     cancelNavigation();
     selectEdit(null);
@@ -863,6 +875,7 @@ export default function MindMap({
       className={`mindmap mindmap-${mapStyle}${compact ? ' mindmap-outline' : ''}${editMode ? ' editing' : ''}`}
       data-show-all={!!fullView} ref={frame}
       onPointerDownCapture={event => {
+        window.clearTimeout(pendingExplore.current);
         dragStart.current = { x: event.clientX, y: event.clientY };
       }}
       /* size, border and colors come from mindmap.css (theme-aware) */
@@ -965,7 +978,7 @@ export default function MindMap({
                 ? <span className="edit-error">{editMessage}</span>
                 : editNotice && moveConfirmed
                   ? <>{editNotice} {destination && allNodes.some(n => n.id === destination) && <button type="button" aria-description="Open the destination branch to see the moved topic." onClick={() => { cancelNavigation(); focusHistory.current.push(focusId); setFocusId(destination); setDestination(null); }}>Show destination</button>}</>
-                  : 'Click to highlight. Drag a root to arrange its tree, or release over any topic in another tree to merge. Drag a topic to an insertion bar to reorder, onto a box to nest, or well into empty space to detach. Double-click to edit.'}
+                  : (fullView ? 'Click to highlight.' : 'Click to highlight and open a branch.') + ' Drag a root to arrange its tree, or release over any topic in another tree to merge. Drag a topic to an insertion bar to reorder, onto a box to nest, or well into empty space to detach. Double-click to edit.'}
               {onEditingChange && (
                 <div className="edit-paused">
                   Live map updates paused while you edit. Recording continues

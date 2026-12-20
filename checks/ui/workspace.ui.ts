@@ -61,8 +61,15 @@ test('branch navigation — single-click explores, double-click edits only in Ed
   await button(page, 'Edit').click();
   await topic(page, 'stack').click();
   await expect(topic(page, 'stack')).toHaveClass(/edit-selected/);
-  await expectTopics(page, overview);
+  await expectTopics(page, branch);
   await expect(editor).toHaveCount(0);
+  await topic(page, 'stack-openai').click();
+  await expectTopics(page, ['stack-openai', 'openai-whisper', 'openai-gpt']);
+  await button(page, '← Back').click();
+  await expectTopics(page, branch);
+  await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
+  await expectTopics(page, overview);
+  await expect(button(page, 'Done editing')).toBeVisible();
   await topic(page, 'stack').dblclick();
   await expect(editor.getByLabel('Title', { exact: true })).toHaveValue('Tech Stack');
   await expectTopics(page, overview);
@@ -801,11 +808,18 @@ test('shortcut labels, popup hints and disabled custom keys survive a reload', a
   await expect(dialog.getByRole('status')).toContainText('Zoom in');
   await page.keyboard.press('k');
   await disable.click();
-  await expect(change).toHaveText('Disabled');
+  const row = dialog.locator('.shortcut-row').filter({ hasText: 'Toggle Edit mode' });
+  await expect(row.getByText('Disabled', { exact: true })).toBeVisible();
+  await expect(change.locator('s')).toHaveText('K');
+  await expect(change.locator('s')).toHaveCSS('text-decoration-line', 'line-through');
+  await expect(enable).toBeEnabled();
   await page.reload();
   await open();
   await expect(enable).toHaveText('Enable');
+  await expect(change.locator('s')).toHaveText('K');
   await enable.click();
+  await expect(row.getByText('Disabled', { exact: true })).toHaveCount(0);
+  await expect(change.locator('s')).toHaveCount(0);
   await expect(change).toHaveText('K');
   await disable.click();
   await dialog.getByRole('button', { name: /Change Fit map/ }).click();
@@ -814,4 +828,30 @@ test('shortcut labels, popup hints and disabled custom keys survive a reload', a
   await expect(dialog.getByRole('status')).toContainText('Fit map');
   await page.keyboard.press('e');
   await expect(change).toHaveText('E');
+});
+
+test('editing explores Big picture but only highlights in Show all across layouts', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Edit').click();
+  const stack = topic(page, 'stack');
+  for (const layout of ['Tree', 'Linear', 'Bubble']) {
+    await button(page, layout).click();
+    await stack.click();
+    await expect(stack).toHaveClass(/is-focus/);
+    await expect(topic(page, 'openai-gpt')).toBeVisible();
+    await topic(page, 'openai-gpt').click();
+    await expect(topic(page, 'openai-gpt')).toHaveClass(/edit-selected/);
+    await expect(page.locator('.edit-panel')).toHaveCount(0);
+    await button(page, '← Back').click();
+    await button(page, 'Show all').click();
+    await stack.click();
+    await expect(stack).toHaveClass(/edit-selected/);
+    // Wait beyond the double-click window to catch unintended delayed navigation.
+    await page.waitForTimeout(500);
+    await expect(topic(page, 'project')).toBeVisible();
+    await expect(topic(page, 'openai-gpt')).toBeVisible();
+    await expect(button(page, '← Back')).toHaveCount(0);
+    await button(page, 'Big picture').click();
+  }
 });

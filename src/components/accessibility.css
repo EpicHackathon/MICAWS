@@ -61,3 +61,15 @@ html[data-a11y-reducemotion="true"] *, html[data-a11y-reducemotion="true"] *::be
 @media (max-width: 360px) {
   .shortcut-row span { flex-basis: 100%; }
 }
+
+.shortcut-row[data-disabled="true"] span { color: var(--color-text-muted); }
+.shortcut-row strong {
+  display: block;
+  width: fit-content;
+  margin-top: .2rem;
+  padding: .1rem .4rem;
+  border: 1px dashed currentColor;
+  border-radius: .4rem;
+  font-size: .8rem;
+}
+.shortcut-row s { text-decoration-thickness: 2px; }
