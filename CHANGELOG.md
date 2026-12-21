@@ -1,6 +1,6 @@
 # MICAWS changes
 
-## Unpushed
+## 2026-12-20 · main
 
 - Live map connectors pulse with microphone activity in Tree, Linear and Bubble. Pulses fade toward each topic. Turn them off under **Accessibility & language**. Developers can preview them with an audible sample in **Extras**.
 
