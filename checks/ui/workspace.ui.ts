@@ -124,10 +124,12 @@ test('larger text — labels grow by half and icons fit their boxes', async ({ p
   }
   expect(await fontSize(start), 'Enlarged recording button font').toBeCloseTo(normalButton * 1.5, 1);
   await setLargerText(page, false);
+  await page.keyboard.press('Escape');
   await loadSample(page);
   const label = topic(page, 'stack');
   await expect(label).toBeVisible();
   const normalMap = await fontSize(label);
+  await page.locator('.accessibility-tools summary').click();
   await setLargerText(page, true);
   expect(await fontSize(label), 'Enlarged map label font').toBeCloseTo(normalMap * 1.5, 1);
   await expectNoHorizontalOverflow(page);
@@ -136,6 +138,8 @@ test('larger text — labels grow by half and icons fit their boxes', async ({ p
 test('larger text fits the live controls and task form at intermediate widths', async ({ page }, info) => {
   await page.locator('.accessibility-tools summary').click();
   await setLargerText(page, true);
+  await page.keyboard.press('Escape');
+  await button(page, 'Actions').click();
   for (const width of info.project.name.startsWith('mobile') ? [320, 768] : [940, 1024, 1536]) {
     await page.setViewportSize({ width, height: 820 });
     await expectNoHorizontalOverflow(page);
@@ -194,8 +198,18 @@ test('map background and controls — dotted canvas, fullscreen and fit', async 
   await loadSample(page);
   await page.locator('.accessibility-tools summary').click();
   await setLargerText(page, true);
+  await page.keyboard.press('Escape');
   await button(page, 'Fullscreen').click();
-  await expect(page.locator('.mindmap:fullscreen')).toBeVisible();
+  const fullMap = page.locator('.mindmap:fullscreen');
+  await expect(fullMap).toBeVisible();
+  await expect(fullMap).toHaveCSS('border-top-width', '0px');
+  await expect(fullMap).toHaveCSS('outline-style', 'none');
+  const attribution = page.locator('.react-flow__attribution');
+  const cornerGap = () => attribution.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return Math.max(Math.abs(innerWidth - rect.right), Math.abs(innerHeight - rect.bottom));
+  });
+  await expect.poll(cornerGap).toBeLessThan(1);
   const canvas = page.locator('.map-canvas');
   const controls = page.locator('.react-flow__controls');
   const graphZoom = () => page.locator('.react-flow__viewport').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a);
@@ -231,6 +245,7 @@ test('map background and controls — dotted canvas, fullscreen and fit', async 
   }
   await button(page, 'Exit fullscreen').click();
   await expect(page.locator('.mindmap:fullscreen')).toHaveCount(0);
+  await expect.poll(cornerGap).toBeLessThan(1);
 });
 async function centerOf(node: Locator) {
   const box = (await node.boundingBox())!;
@@ -324,6 +339,7 @@ test('branch transition keeps the clicked topic anchored while the camera zooms'
 });
 
 test('manual action items can be created before the first topic and edited', async ({ page }) => {
+  await button(page, 'Actions').click();
   const section = page.getByRole('region', { name: 'Meeting action items' });
   await section.getByLabel('New action item').fill('Send minutes');
   await button(page, 'Add action item').click();
@@ -624,11 +640,13 @@ test('an open topic editor protects newer wording and offers a reload', async ({
   await page.locator('.enable-outline').check();
   await page.locator('.accessibility-tools summary').click();
   const outline = page.locator('#help-outline');
+  await button(page, 'Outline').click();
   await outline.locator(':scope > summary').click();
   await outline.getByText('Edit Tech Stack', { exact: true }).click();
   const other = outline.locator('details[open] form').first();
   await other.getByLabel('Title', { exact: true }).fill('New shared title');
   await other.getByRole('button', { name: 'Save topic' }).click();
+  await button(page, 'Outline').click();
   await expect(editor.getByRole('alert')).toContainText('New shared title');
   await expect(title).toHaveValue('My unsaved draft');
   await expect(editor.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
@@ -685,6 +703,7 @@ test('map shortcuts follow the buttons and protect typing and browser commands',
   await expect(editor).toHaveCount(0);
   await press('e');
   await expect(button(page, 'Edit')).toBeVisible();
+  await button(page, 'Actions').click();
   const input = page.getByLabel('New action item');
   await input.pressSequentially('efa123=+-?RS');
   await input.press('Control+Enter');
@@ -748,6 +767,7 @@ test('recording shortcuts respect microphone state and never capture while typin
         audioWorklet = { addModule: async () => {} };
         resume() {}
         close() { return Promise.resolve(); }
+        createAnalyser() { return { fftSize: 32, getByteTimeDomainData: (data: Uint8Array) => data.fill(160) }; }
         createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
       },
       AudioWorkletNode: class {
@@ -759,16 +779,23 @@ test('recording shortcuts respect microphone state and never capture while typin
     });
   });
   const start = button(page, 'Start Recording'), stop = button(page, 'Stop & Process Stream');
+  await button(page, 'Actions').click();
   const input = page.getByLabel('New action item');
   await input.press('Shift+r');
   await expect(start).toBeEnabled();
   await start.focus();
   await page.keyboard.press('Shift+r');
   await expect(stop).toBeEnabled();
+  await expect(page.getByLabel('Microphone level')).toHaveJSProperty('value', 0.25);
+  await expect(page.locator('.capture-meter time')).not.toHaveText('00:00');
   await input.press('Shift+s');
   await expect(stop).toBeEnabled();
+  await button(page, 'Map only').click();
+  await expect(stop).toBeInViewport();
   await stop.focus();
   await page.keyboard.press('Shift+s');
+  await expect(page.locator('.capture-meter')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(start).toBeEnabled();
   await expect(stop).toBeDisabled();
 });
@@ -1012,7 +1039,7 @@ test('welcome page leads to a one-time live tour and preserves demo tools', asyn
   await page.getByRole('link', { name: 'Open workspace' }).click();
   await expect(page).toHaveURL(origin + '/?dev&live');
   const tour = page.locator('.live-tour');
-  const steps = ['[data-shortcut=start]', '.manual-input summary', '#help-map .panel-heading', '#help-tasks h2', '#help-recording h2'];
+  const steps = ['[data-shortcut=start]', '[data-tool=transcript]', '.focus-switch', '[data-tool=tasks]', '[data-tool=recording]'];
   for (const [i, selector] of steps.entries()) {
     await expect(tour).toContainText((i+1) + ' of 5');
     await expect(page.locator(selector)).toBeInViewport();
@@ -1044,8 +1071,9 @@ test('welcome page leads to a one-time live tour and preserves demo tools', asyn
   await expect(button(page, 'Reset session')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(button(page, 'Reset session')).toBeHidden();
+  await button(page, 'Transcript').click();
   await button(page, 'Hide transcript').click();
-  await button(page, 'Show transcript').click();
+  await button(page, 'Transcript').click();
   await expect(page.locator('.manual-input')).toBeVisible();
   const options = page.locator('.accessibility-tools summary');
   await expect(options).toHaveText('Accessibility & language');
@@ -1062,7 +1090,7 @@ test('welcome page leads to a one-time live tour and preserves demo tools', asyn
   for (const select of await languages.all()) await expect(select).toBeVisible();
   await languages.first().selectOption('fr');
   await page.locator('.enable-outline').check();
-  await expect(outline).toBeVisible();
+  await expect(button(page, 'Outline')).toBeVisible();
   await button(page, 'Pause following').click();
   await announce.click();
   await options.click();
@@ -1072,7 +1100,7 @@ test('welcome page leads to a one-time live tour and preserves demo tools', asyn
   await expect(announce).toHaveAttribute('aria-pressed', 'true');
   await expect(button(page, 'Follow latest')).toBeVisible();
   await page.reload();
-  await expect(outline).toBeVisible();
+  await expect(button(page, 'Outline')).toBeVisible();
   await options.click();
   await page.locator('.enable-outline').uncheck();
   await expect(outline).toBeHidden();
@@ -1091,5 +1119,159 @@ test('welcome page standard entry keeps demo controls out and remembers Skip tou
   await expect(page.locator('.live-tour')).toHaveCount(0);
   await expect(page.locator('#help-map')).toBeInViewport();
   await expect(button(page, 'Load sample meeting')).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+});
+
+test('live canvas preserves the meeting and drafts across tools and map only', async ({ page }) => {
+  const title = page.getByLabel('Meeting name', { exact: true });
+  await expect(title).toHaveValue('Untitled meeting');
+  await expect(page.locator('.live-dock')).toBeHidden();
+  await title.fill('Board');
+  await title.pressSequentially(' day');
+  await expect(title).toHaveValue('Board day');
+  await button(page, 'Actions').click();
+  const draft = page.getByLabel('New action item');
+  await draft.fill('Circulate notes');
+  for (const label of ['Transcript', 'Audio', 'Summary', 'Materials', 'Actions']) {
+    await button(page, label).click();
+    await expect(page.locator('.live-dock [data-panel]:visible')).toHaveCount(1);
+    await expect(page.locator('.live-dock')).toBeInViewport();
+    await expectNoHorizontalOverflow(page);
+  }
+  await expect(draft).toHaveValue('Circulate notes');
+  await loadSample(page);
+  await page.keyboard.press('d');
+  await expect(page.locator('.live-dock')).toBeHidden();
+  await expect(button(page, 'Exit map only')).toBeInViewport();
+  await expect(topic(page, 'stack')).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(draft).toHaveValue('Circulate notes');
+  await expect(draft).toBeVisible();
+  await expect(title).toHaveValue('Board day');
+  await page.keyboard.press('?');
+  await page.getByRole('button', { name: /Change Map only shortcut/ }).click();
+  await page.keyboard.press('m');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('d');
+  await expect(button(page, 'Map only')).toBeVisible();
+  await page.keyboard.press('m');
+  await button(page, 'Exit map only').click();
+  await expect(title).toBeVisible();
+  await page.locator('.live-extras summary').click();
+  page.once('dialog', dialog => dialog.accept());
+  await button(page, 'Reset session').click();
+  await expect(title).toHaveValue('Untitled meeting');
+  await expect(page.locator('.live-dock')).toBeHidden();
+});
+
+test('the live editor leaves room for the map and keeps a draft while tools change', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await button(page, 'Edit').click();
+  await button(page, 'Actions').click();
+  await expect.poll(async () => {
+    const point = await centerOf(topic(page, 'stack'));
+    return page.evaluate(({x,y}) => document.elementFromPoint(x,y)?.closest('.react-flow__node')?.getAttribute('data-id'), point);
+  }).toBe('stack');
+  await topic(page, 'stack').dblclick();
+  const editor = page.locator('.map-editor-scroll');
+  const title = page.locator('#edit-node-title');
+  const phone = page.viewportSize()!.width <= 960;
+  await expect(editor).toBeInViewport();
+  await expect(button(page, 'Actions')).toHaveAttribute('aria-expanded', String(!phone));
+  await title.fill('Keep this title');
+  const canvas = (await page.locator('.map-canvas').boundingBox())!;
+  const box = (await editor.boundingBox())!;
+  expect(canvas.height).toBeGreaterThan(110);
+  if (phone) expect(box.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
+  for (const node of await page.locator('.react-flow__node').all()) {
+    const rect = (await node.boundingBox())!;
+    expect(rect.x + rect.width <= box.x || box.x + box.width <= rect.x ||
+      rect.y + rect.height <= box.y || box.y + box.height <= rect.y).toBe(true);
+  }
+  await button(page, 'Transcript').click();
+  await expect(page.locator('.manual-input')).toBeVisible();
+  if (phone) await expect(editor).toBeHidden();
+  await button(page, 'Hide transcript').click();
+  await expect(title).toBeVisible();
+  await expect(title).toHaveValue('Keep this title');
+  await button(page, 'Close').click();
+  await expect(editor).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+});
+
+test('preexisting custom D binding survives the map only upgrade', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('micaws.shortcuts.v1', JSON.stringify({
+    edit: 'D', fit: 'F', all: 'A', tree: '1', linear: '2', bubble: '3', back: 'Escape',
+    zoomIn: '+', zoomOut: '-', save: 'Ctrl+Enter', start: 'Shift+R', stop: 'Shift+S', help: '?',
+  })));
+  await page.reload();
+  await loadSample(page);
+  await page.keyboard.press('d');
+  await expect(button(page, 'Done editing')).toBeVisible();
+  await expect(button(page, 'Map only')).toBeVisible();
+});
+
+test('keyboard navigation reveals the transcript and supports resizing without losing text', async ({ page }) => {
+  await page.getByRole('link', { name: 'Skip to transcript', exact: true }).press('Enter');
+  await expect(page.locator('#help-transcript')).toBeFocused();
+  const resize = page.getByRole('separator', { name: 'Resize transcript' });
+  if (page.viewportSize()!.width > 960) {
+    const width = (await page.locator('.live-dock').boundingBox())!.width;
+    await resize.press('ArrowLeft');
+    await expect(page.locator('.live-dock')).toHaveCSS('width', width + 20 + 'px');
+  } else await expect(resize).toBeHidden();
+  await page.locator('.manual-input summary').click();
+  const text = page.locator('.manual-input textarea');
+  await text.fill('Remember this thought');
+  await button(page, 'Audio').click();
+  await button(page, 'Transcript').click();
+  await expect(text).toHaveValue('Remember this thought');
+});
+
+test('live canvas pans to both page edges and only outlines keyboard focus', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const map = page.locator('#help-map');
+  await page.getByRole('link', { name: 'Skip to mind map' }).press('Enter');
+  await expect(map).toBeFocused();
+  await expect(map).toHaveCSS('outline-style', 'solid');
+  await button(page, 'Load sample meeting').click();
+  const viewport = page.locator('.react-flow__viewport');
+  const pane = page.locator('.react-flow__pane');
+  const {width, height} = page.viewportSize()!;
+  await expect.poll(() => pane.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return Math.max(Math.abs(innerWidth - rect.right), Math.abs(innerHeight - rect.bottom));
+  })).toBeLessThan(1);
+  const controls = page.locator('.react-flow__controls');
+  const box = (await controls.boundingBox())!;
+  expect(box.x).toBeLessThanOrEqual(16);
+  expect(height - box.y - box.height).toBeLessThanOrEqual(16);
+  for (const tool of ['.live-session', '.live-rail']) {
+    const rect = (await page.locator(tool).boundingBox())!;
+    expect(rect.x).toBeGreaterThan(box.x + box.width);
+  }
+  for (const button of await controls.locator('button').all()) await button.click({ trial: true, timeout: 5000 });
+  const heading = (await page.locator('.panel-heading').boundingBox())!;
+  for (const point of [{x:width - 3, y:height / 2}, {x:width / 3, y:height - 3}, {x:3, y:heading.y + 24}]) {
+    const before = await viewport.evaluate(el => getComputedStyle(el).transform);
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    await page.mouse.move(point.x + (point.x < 25 ? 25 : -25), point.y - 20, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(() => viewport.evaluate(el => getComputedStyle(el).transform)).not.toBe(before);
+  }
+  await page.mouse.click(width - 3, height - 30);
+  await expect(map).toHaveCSS('outline-style', 'none');
+  await button(page, 'Fit map').click();
+  await button(page, 'Edit').click();
+  const start = await centerOf(topic(page, 'stack'));
+  const tool = await centerOf(button(page, 'Transcript'));
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(tool.x, tool.y, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.locator('.shape-main')).toHaveCount(1);
+  await expect(topic(page, 'stack')).toHaveClass(/shape-point/);
   await expectNoHorizontalOverflow(page);
 });

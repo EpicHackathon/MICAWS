@@ -91,6 +91,7 @@ export function useMicrophone(onTranscript: (segments: TranscriptionSegment[], e
   }
 
   return {
+    analyser: active.current?.analyser,
     start, stop: () => active.current?.stop(), retry: () => active.current?.retry(),
     reset, status, error, recording, recordingEnd, hasRecording: recordingEnd > 0, audioRef,
     seek: (time: number) => {

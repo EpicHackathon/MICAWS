@@ -14,6 +14,7 @@ const actions = {
   save: ['Save topic', 'Ctrl+Enter'],
   start: ['Start recording', 'Shift+R'],
   stop: ['Stop and process recording', 'Shift+S'],
+  focus: ['Map only', 'D'],
   help: ['Keyboard shortcuts', '?'],
 } as const;
 type Action = keyof typeof actions;
@@ -37,6 +38,10 @@ function displayKey(key: string) {
 function readBindings(): { bindings: Bindings; disabled: Partial<Bindings> } {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
+    if (saved && saved.focus === undefined) {
+      saved.focus = Object.values(saved).includes('D') ? '' : 'D';
+      if (!saved.focus) saved.disabled = { ...saved.disabled, focus: 'D' };
+    }
     const used = new Set<string>();
     if (names.every(name => {
       const key = saved?.[name];
@@ -82,7 +87,7 @@ function control(name: Action) {
   return scope.querySelector<HTMLButtonElement>(selectors[name] ?? `[data-shortcut="${name}"]`);
 }
 
-export default function KeyboardShortcuts() {
+export default function KeyboardShortcuts({ live = false }: { live?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [{ bindings, disabled }, setPreferences] = useState(readBindings);
   const [capture, setCapture] = useState<Action | null>(null);
@@ -99,6 +104,12 @@ export default function KeyboardShortcuts() {
 
   function assign(name: Action, key: string) {
     const conflict = names.find(other => other !== name && bindings[other] === key);
+    // The saved workspace has no Map only command. Keep all its keys
+    // available, remembering a displaced live binding as disabled.
+    if (!live && conflict === 'focus') {
+      update({ ...bindings, focus: '', [name]: key }, { ...disabled, focus: key, [name]: undefined });
+      return;
+    }
     if (conflict) {
       setCapture(name);
       setMessage(displayKey(key) + ' is already assigned to ' + actions[conflict][0] + '. Choose another key.');
@@ -129,7 +140,8 @@ export default function KeyboardShortcuts() {
         return;
       }
       if (!key || document.querySelector('dialog[open], [aria-modal="true"], .react-flow__node.dragging')) return;
-      const name = names.find(action => bindings[action] === key);
+      const exit = key === 'Escape' && document.querySelector('[data-map-only=true]:not(:has(.edit-panel))');
+      const name = exit ? 'focus' : names.find(action => bindings[action] === key);
       const target = event.composedPath()[0];
       if (!name || !(target instanceof HTMLElement)) return;
       const saveField = name === 'save' && target.matches('#edit-node-title, #edit-node-summary');
@@ -149,7 +161,7 @@ export default function KeyboardShortcuts() {
     }
     document.addEventListener('keydown', handle);
     return () => document.removeEventListener('keydown', handle);
-  }, [bindings, disabled, capture]);
+  }, [bindings, disabled, capture, live]);
 
   return <>
     <button type="button" aria-haspopup="dialog" aria-description="View, change or disable keyboard shortcuts for this browser." onClick={() => dialog.current?.showModal()}>
@@ -164,7 +176,7 @@ export default function KeyboardShortcuts() {
       <p>Select a key to change it. Disable pauses a shortcut and Enable restores its key. Recording controls apply to the live workspace. Only Save topic works while typing in a topic title or summary.</p>
       {temporary && <p role="alert">Browser storage is unavailable. Changes apply to this tab only.</p>}
       <div className="shortcut-list">
-        {names.map(name => <div key={name} className="shortcut-row" data-disabled={!bindings[name]}>
+        {names.filter(name => live || name !== 'focus').map(name => <div key={name} className="shortcut-row" data-disabled={!bindings[name]}>
           <span>{actions[name][0]}{!bindings[name] && <strong>Disabled</strong>}</span>
           <button type="button" aria-label={`Change ${actions[name][0]} shortcut, ${bindings[name] ? displayKey(bindings[name]) : 'disabled, previous key ' + displayKey(disabled[name] || defaults[name])}`}
             aria-description={capture === name ? 'Cancel changing this shortcut.' : 'Press a new key after choosing this button. Escape cancels.'}

@@ -33,6 +33,7 @@ type ResultsProps = {
   translations?: string[];
   translationLanguage?: string;
   transcriptTools?: React.ReactNode;
+  focusSwitch?: React.ReactNode;
   recordingPlayer?: React.ReactNode;
 };
 
@@ -42,7 +43,7 @@ const languages = ['English', 'Spanish', 'French', 'German', 'Portuguese', 'Chin
  * MeetingResults component displays the derived state (Nodes, Edges, Actions) 
  * and controls for processing segments. It is now purely a display layer.
  */
-export function MeetingResults({ reading, outputLanguage, segments, isRecording, clearTranscript, onManualSegment, captureBusy, devMode = false, children, onSeek, translations, translationLanguage, transcriptTools, recordingPlayer }: ResultsProps) {
+export function MeetingResults({ reading, outputLanguage, segments, isRecording, clearTranscript, onManualSegment, captureBusy, devMode = false, children, onSeek, translations, translationLanguage, transcriptTools, recordingPlayer, focusSwitch }: ResultsProps) {
   // The hook handles state updates based on incoming segments
   const [viewVersion, setViewVersion] = useState(0);
   // True while someone edits the live mind map: AI map updates wait, recording continues.
@@ -70,7 +71,7 @@ export function MeetingResults({ reading, outputLanguage, segments, isRecording,
       {error && <p role="alert" className="error-message">Error: {error} {processor.retryPaused && <button type="button" disabled={editingMap}
         onClick={processor.retryMap} aria-description="Process the pending transcript and map edits again.">Retry map</button>}</p>}
 
-      <MeetingView reading={reading}
+      <MeetingView reading={reading} focusSwitch={focusSwitch}
         key={'view-' + viewVersion}
         state={state}
         onEdit={processor.applyEdit}
@@ -86,11 +87,9 @@ export function MeetingResults({ reading, outputLanguage, segments, isRecording,
           {processor.editRevision > 0 && <span role="status">{processor.editRevision === processor.processedRevision ? 'Map edits processed' : editingMap ? 'Map edits waiting for Done editing' : error ? 'Map edits awaiting retry' : 'Reassessing map edits'}</span>}
         </>}
         transcriptTools={<>{transcriptTools}<ManualInput key={'input-' + viewVersion} disabled={!onManualSegment} onSubmit={onManualSegment}/></>}
+        materials={<MeetingMaterials materials={materials} onChange={setMaterials}/>}
+        recordingPlayer={recordingPlayer}
       />
-      <div className="meeting-support-grid">
-        <MeetingMaterials key={'materials-' + viewVersion} materials={materials} onChange={setMaterials}/>
-        {recordingPlayer}
-      </div>
     </>
   );
 }
@@ -100,6 +99,8 @@ export function MeetingResults({ reading, outputLanguage, segments, isRecording,
  */
 export default function App() {
   // State for the live streaming session
+  const [mapOnly, setMapOnly] = useState(false);
+  const [title, setTitle] = useState('Untitled meeting');
   const [passages, setPassages] = useState<LivePassage[]>([]);
   const segments = React.useMemo(() => passages.map(({time, speaker, text}) => ({time, speaker, text})), [passages]);
   function appendSegments(lines: TranscriptSegment[]) {
@@ -137,6 +138,7 @@ export default function App() {
 
   function clearSession() {
     if (!window.confirm('Reset this meeting? This discards the transcript, attached materials, unsaved recording and pending audio. Download the recording first if you need it.')) return false;
+    setTitle('Untitled meeting');
     microphone.reset();
     nextStart.current = 0;
     setPassages([]);
@@ -145,7 +147,7 @@ export default function App() {
   }
 
   return (
-    <main className="app-container live-shell">
+    <main className="app-container live-shell" data-map-only={mapOnly} data-busy={busy}>
       <MeetingResults reading={reading} outputLanguage={outputLanguage}
         segments={segments} 
         isRecording={isRecording} 
@@ -154,6 +156,9 @@ export default function App() {
         devMode={devMode}
         onSeek={microphone.hasRecording ? microphone.seek : undefined}
         translations={translation.texts} translationLanguage={translationLanguage}
+        focusSwitch={<button className="focus-switch" data-shortcut="focus" aria-pressed={mapOnly} type="button"
+            aria-description={mapOnly ? 'Restore the workspace controls and panels.' : 'Hide meeting tools to focus on the map. Press Escape to return.'}
+            onClick={() => setMapOnly(current => !current)}>{mapOnly ? 'Exit map only' : 'Map only'}</button>}
         recordingPlayer={<RecordingPlayer recording={microphone.recording} audioRef={microphone.audioRef}/>}
         transcriptTools={<>
           <LiveCorrection passages={passages} apply={(id, revision, text) =>
@@ -164,7 +169,7 @@ export default function App() {
         onManualSegment={segment => appendSegments([{ ...segment, time: nextStart.current }])}
       >
         {({ isProcessing, resetMeeting }) => (<>
-          <LiveHeader preferences={<>
+          <LiveHeader title={title} onTitle={setTitle} preferences={<>
             <div className="language-settings" id="help-language" tabIndex={-1}>
               <label>Speech language <select disabled={busy} value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}>
                 {Object.entries({ auto: 'Detect automatically', en: 'English', es: 'Spanish', fr: 'French', de: 'German', pt: 'Portuguese', zh: 'Chinese', ja: 'Japanese', ko: 'Korean', hi: 'Hindi', ar: 'Arabic' }).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
@@ -186,9 +191,9 @@ export default function App() {
             </button>}
             <button aria-description="Clear the current live session and start again." className="btn-ghost" onClick={resetMeeting}>Reset session</button>
           </LiveHeader>
-          <div className="live-session" id="workspace">
+          <div className="live-session"  id="workspace">
             <div className="live-heading">
-              <h1>Live meeting</h1>
+              {isRecording && <RecordingMeter analyser={microphone.analyser}/>}
               <p className="app-status" role="status"><span className={'status-dot' + (isRecording ? ' active' : '')} aria-hidden="true"/>
                 {{ idle: 'Ready to record', starting: 'Waiting for microphone permission…', recording: 'Live recording in progress…', transcribing: 'Finishing pending transcription…' }[microphone.status]}
               </p>
@@ -201,7 +206,7 @@ export default function App() {
                 <MicIcon />Start Recording
               </button>
               <button aria-description="Finish capture and process the remaining audio." className="btn-secondary" data-shortcut="stop" onClick={stopRecording} disabled={!isRecording}>
-                <StopIcon />Stop &amp; Process Stream
+                <StopIcon />Stop<span className="canvas-sr"> &amp; Process Stream</span>
               </button>
             </div>
           </div>
@@ -211,4 +216,26 @@ export default function App() {
 
     </main>
   );
+}
+
+function RecordingMeter({ analyser }: { analyser?: AnalyserNode }) {
+  const [elapsed, setElapsed] = useState(0);
+  const meter = useRef<HTMLMeterElement>(null);
+  useEffect(() => {
+    const start = performance.now();
+    const samples = new Uint8Array(analyser?.fftSize ?? 0);
+    const tick = window.setInterval(() => {
+      setElapsed(Math.floor((performance.now() - start) / 1000));
+      if (!analyser || !meter.current) return;
+      analyser.getByteTimeDomainData(samples);
+      let sum = 0;
+      for (const value of samples) sum += ((value - 128) / 128) ** 2;
+      meter.current.value = Math.sqrt(sum / samples.length);
+    }, 100);
+    return () => window.clearInterval(tick);
+  }, [analyser]);
+  return <div className="capture-meter">
+    <time aria-label="Elapsed recording time">{[Math.floor(elapsed / 60), elapsed % 60].map(n => String(n).padStart(2, '0')).join(':')}</time>
+    {analyser && <meter ref={meter} aria-label="Microphone level" min={0} max={1}/>}
+  </div>;
 }

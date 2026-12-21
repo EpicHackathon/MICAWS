@@ -255,7 +255,7 @@ function AutoFit({ shape, target }: { shape: string; target: Box }) {
 
 export default function MindMap({
   nodes: allNodes, edges: allEdges, selectedNodeId, onSelectNode, live = true, onEdit,
-  onEditingChange, pendingCount = 0, outlineFailure,
+  onEditingChange, onEditorChange, pendingCount = 0, outlineFailure,
 }: {
   nodes: MeetingNode[];
   edges: MeetingEdge[];
@@ -263,6 +263,7 @@ export default function MindMap({
   onSelectNode?: (id: string | null) => void;
   live?: boolean;
   onEdit?: EditHandler;
+  onEditorChange?: (id?: string) => void;
   onEditingChange?: (editing: boolean) => void;
   pendingCount?: number;
   outlineFailure?: { id: string } | null;
@@ -613,9 +614,14 @@ export default function MindMap({
     const start = dragStart.current;
     const instance = flow.current;
     const pointer = 'changedTouches' in event ? event.changedTouches[0] : event;
-    const rect = frame.current?.querySelector('.map-canvas')?.getBoundingClientRect();
-    if (!editMode || !onEdit || !pointer || !rect || !start || !instance) return null;
-    if (pointer.clientX < rect.left || pointer.clientX > rect.right || pointer.clientY < rect.top || pointer.clientY > rect.bottom) return null;
+    const canvas = frame.current?.querySelector('.map-canvas');
+    if (!editMode || !onEdit || !pointer || !canvas || !start || !instance) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (pointer.clientX < rect.left || pointer.clientX > rect.right || pointer.clientY < rect.top || pointer.clientY > rect.bottom) {
+      // A release over a floating tool must not detach the dragged branch.
+      const hit = document.elementFromPoint(pointer.clientX, pointer.clientY);
+      if (!canvas.closest('.live-shell') || !hit || !canvas.contains(hit) || !hit.closest('.react-flow__pane, .react-flow__node')) return null;
+    }
     const distance = Math.hypot(pointer.clientX - start.x, pointer.clientY - start.y);
     if (cancelled.current || (!preview && distance < MIN_EDIT_DRAG_PX)) return null;
     const point = instance.screenToFlowPosition({ x: pointer.clientX, y: pointer.clientY });
@@ -819,6 +825,13 @@ export default function MindMap({
     }
   }
   const editingNode = editMode ? allNodes.find(node => node.id === editingId) : null;
+  const editorId = editingNode?.id;
+  useLayoutEffect(() => {
+    onEditorChange?.(editorId);
+    return () => onEditorChange?.(undefined);
+  }, [editorId, onEditorChange]);
+  useLiveCanvas(frame);
+  useLiveEditorPosition(frame, editorId);
   const changedElsewhere = editingNode && openedNode && (editingNode.label !== openedNode.label ||
     editingNode.summary !== openedNode.summary || editingNode.parentId !== openedNode.parentId);
   const editingBranchSize = editingNode ? subtreeIds({ nodes: allNodes, edges: allEdges, actionItems: [] }, editingNode.id).size - 1 : 0;
@@ -1185,4 +1198,84 @@ export default function MindMap({
 
     </div>
   );
+}
+
+// Float beside a topic only while the editor fits in clear space. Once docked,
+// keep the reservation until the editor closes so a refit cannot cause a loop.
+function useLiveEditorPosition(frame: React.RefObject<HTMLDivElement | null>, id?: string) {
+  useLayoutEffect(() => {
+    const map = frame.current;
+    const editor = map?.querySelector<HTMLElement>('.map-editor-scroll');
+    const canvas = map?.querySelector<HTMLElement>('.map-canvas');
+    if (!id || !map?.closest('.live-shell') || !editor || !canvas) return;
+    function position() {
+      if (!map || !editor || !canvas || map.dataset.editor === 'dock') return;
+      if (map.clientWidth < 660) {
+        delete map.dataset.editor;
+        return;
+      }
+      map.dataset.editor = 'float';
+      const area = canvas.getBoundingClientRect();
+      const boxes = [...canvas.querySelectorAll<HTMLElement>('.react-flow__node, .react-flow__controls')];
+      const anchor = boxes.find(node => node.dataset.id === id)?.getBoundingClientRect();
+      const { width, height } = editor.getBoundingClientRect();
+      if (anchor && height + 16 <= area.height) {
+        const top = Math.max(area.top + 8, Math.min(area.bottom - height - 8, anchor.top + (anchor.height - height) / 2));
+        for (const left of [anchor.right + 16, anchor.left - width - 16]) {
+          if (left < area.left + 8 || left + width > area.right - 8) continue;
+          if (boxes.some(node => {
+            const rect = node.getBoundingClientRect();
+            return rect.right + 6 > left && rect.left - 6 < left + width &&
+              rect.bottom + 6 > top && rect.top - 6 < top + height;
+          })) continue;
+          const origin = map.getBoundingClientRect();
+          editor.style.left = left - origin.left + 'px';
+          editor.style.top = top - origin.top + 'px';
+          return;
+        }
+      }
+      map.dataset.editor = 'dock';
+    }
+    position();
+    const resize = new ResizeObserver(position);
+    resize.observe(canvas);
+    resize.observe(editor);
+    const observer = new MutationObserver(position);
+    observer.observe(canvas, { attributes: true, attributeFilter: ['style'], subtree: true });
+    return () => {
+      resize.disconnect();
+      observer.disconnect();
+      delete map.dataset.editor;
+    };
+  }, [frame, id]);
+}
+
+// Keep React Flow's measured viewport in the clear space used by Fit map.
+// Its pan target can extend underneath the floating UI without changing the
+// world origin, zoom or drag coordinates when a panel opens.
+function useLiveCanvas(frame: React.RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const map = frame.current;
+    const shell = map?.closest<HTMLElement>('.live-shell');
+    const canvas = map?.querySelector<HTMLElement>('.map-canvas');
+    if (!map || !shell || !canvas || typeof ResizeObserver === 'undefined') return;
+    const header = shell.querySelector('.live-nav');
+    const update = () => {
+      const area = canvas.getBoundingClientRect();
+      const page = shell.getBoundingClientRect();
+      const top = header?.getBoundingClientRect().bottom || page.top;
+      const bleed = Math.max(0, area.top - top, page.right - area.right, page.bottom - area.bottom);
+      canvas.style.setProperty('--surface-bleed', Math.ceil(bleed) + 'px');
+      canvas.style.setProperty('--surface-top', Math.max(0, area.top - top) + 'px');
+      canvas.style.setProperty('--surface-width', page.right - area.left + 'px');
+      canvas.style.setProperty('--surface-height', Math.max(area.height, page.bottom - area.top) + 'px');
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(canvas);
+    observer.observe(shell);
+    observer.observe(map);
+    if (header) observer.observe(header);
+    update();
+    return () => observer.disconnect();
+  }, [frame]);
 }

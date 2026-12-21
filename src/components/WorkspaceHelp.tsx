@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import React, { useEffect, useState } from 'react';
 import './workspaceHelp.css';
 
@@ -7,14 +8,14 @@ const shared = [
   ['Use the keyboard', 'Press Tab to move between controls and Enter or Space to open help sections and activate buttons. The accessible outline provides topic editing without dragging. Focus the divider beside the transcript and use the arrow keys to resize it.'],
 ];
 const local = [
-  ['Start a meeting', 'Use Help to replay the tour. Accessibility & language contains speech detection, translation, Pause following, Announce new lines, and Show accessible outline and keyboard editing. Select Start Recording and allow microphone access. The default live shortcuts are Shift+R to start and Shift+S to stop and process. Stop & Process Stream releases the microphone and finishes the last audio chunk. You can also expand typed input in the transcript panel and submit text without a microphone. Live speech needs the transcription server running.'],
+  ['Start a meeting', 'Use Help to replay the tour. Accessibility & language contains speech detection, translation, Pause following, Announce new lines, and Show accessible outline and keyboard editing. Select Start Recording and allow microphone access. The default live shortcuts are Shift+R to start and Shift+S to stop and process. The elapsed timer and microphone level appear during recording. Stop releases the microphone and finishes the last audio chunk. You can also open Transcript, expand typed input and submit text without a microphone. Live speech needs the transcription server running.'],
   ['Understand the results', 'Automatically check new passages requests a wording suggestion at most once every 20 seconds. Review each suggestion before applying it. Under Review transcript wording, select a passage to edit it or check it with the configured AI. Save wording or Use suggestion applies a revision. Original wording lets you restore the first text. The map and translations update using the revised passage. The mind map groups the discussion into topics. Action items capture commitments, and the summary appears after recording stops and processing catches up. Review generated content before relying on it.'],
   ['Translate speech and results', 'Open Accessibility & language. Speech language tells the transcription service what language is being spoken; it does not translate speech. Translate transcript adds a translation while keeping the original. Map and summary language controls newly generated map and summary text. Translation requires a live AI provider and uses additional requests; mock mode does not translate.'],
-  ['Add meeting materials', 'Use Meeting materials to attach PDF, PPTX, or TXT files as background context. You can preview, replace, or remove them. Limits are three files, 10 MB each; scanned pages and image-only slides need text extraction first. Extracted text is sent to your configured AI provider. Documents are context, not automatically agreed decisions or tasks.'],
-  ['Listen again and keep your audio', 'After stopping, use the recording player or select a transcript timestamp to jump to that moment. Download the WAV if you need to keep it. This local page stores the meeting and audio only in memory: refreshing, closing it, or resetting loses them. Recordings stop at the storage limit of about 35 minutes.'],
+  ['Add meeting materials', 'Open Materials to attach PDF, PPTX, or TXT files as background context. You can preview, replace, or remove them. Limits are three files, 10 MB each; scanned pages and image-only slides need text extraction first. Extracted text is sent to your configured AI provider. Documents are context, not automatically agreed decisions or tasks.'],
+  ['Listen again and keep your audio', 'After stopping, use the recording player or select a transcript timestamp to jump to that moment. Open Audio and download the WAV if you need to keep it. This local page stores the meeting and audio only in memory: refreshing, closing it, or resetting loses them. Recordings stop at the storage limit of about 35 minutes.'],
   ['When something fails', 'Leave the page open to retain pending audio. Check the displayed error and whether the transcription service is running. Transcription retries automatically. Map updates retry temporary failures up to six times. If automatic retries pause, correct the problem and select Retry map. Reset session under Extras discards the current meeting and audio; it is not a repair button.'],
-  ['Adjust the display', 'Open Extras and choose Neutral, Warm, Cool, or Dark to change the theme. Hide transcript gives the map more space; Show transcript brings it back. Regenerate summary requests a fresh summary once processing has caught up.'],
-  ['Local mode versus saved meetings', 'This page is the local recording workspace. Saved meetings opens the meeting library in a new tab. The library needs the saved-meeting server, which also serves this page in the combined setup. Your current transcript, documents, and audio are not transferred automatically.'],
+  ['Adjust the display', 'Open Extras and choose Neutral, Warm, Cool, or Dark to change the theme. Select a tool to open its panel or select it again to close it. Map only hides the tools. Press D by default to toggle it, or Escape to return after closing the editor. Regenerate summary requests a fresh summary once processing has caught up.'],
+  ['Local mode versus saved meetings', 'Select Untitled meeting to rename this live session. The name lasts until reset or reload. Saved meetings opens the meeting library in a new tab. The library needs the saved-meeting server, which also serves this page in the combined setup. Your current transcript, documents, and audio are not transferred automatically.'],
 ];
 const saved = [
   ['Start here', 'Connect through your meeting company, or enter the short-lived workspace token it provides. Never enter a service API key. Choose a meeting from the library or enter a title and select New meeting. An embedded or read-only session may hide library or editing controls.'],
@@ -57,6 +58,12 @@ export function jumpToHelpTarget(event: React.MouseEvent<HTMLAnchorElement>, id:
   const target = document.getElementById(id);
   if (!target) { event.preventDefault(); return; }
   event.preventDefault();
+  if (target.closest('.live-shell')) {
+    document.querySelector('.live-nav > details[open]')?.removeAttribute('open');
+    const panel = target.closest<HTMLElement>('[data-panel]')?.dataset.panel;
+    if (panel) flushSync(() => document.querySelector<HTMLButtonElement>(
+      '[data-tool=' + panel + '][aria-expanded=false]')?.click());
+  }
   // Reveal existing controls without submitting forms or changing meeting data.
   for (let element: HTMLElement | null = target; element; element = element.parentElement) {
     if (element.tagName === 'DETAILS') (element as HTMLDetailsElement).open = true;
@@ -90,7 +97,7 @@ export default function WorkspaceHelp({ mode = 'local', demo = false, onTour }: 
       <p className="help-mode">{mode === 'saved' ? 'Saved meeting workspace' : 'Local recording workspace'}{demo ? ' · Synthetic demo' : ''}</p>
       {demo && <p className="help-notice"><strong>Trying the demo?</strong> Select Open sample workspace, then Launch planning. Try a source link, correct a passage, or update a task. Demo meetings disappear when the demo server stops. AI questions and translation are unavailable in mock mode.</p>}
       <p>Open a topic, then use its jump links to go straight to the controls. Collapsed sections open automatically and keyboard focus follows you. You can close this guide without interrupting your meeting.</p>
-      <div className="help-topics">{[...(mode === 'saved' ? saved : local), ...shared].map(([title, text]) => <details key={title}><summary>{title}</summary><p>{mode === 'local' ? text.replaceAll('Accessibility & reading', 'Accessibility & language') : text}</p><div className="help-jump-links" aria-label={`${title}: jump to controls`}>
+      <div className="help-topics">{[...(mode === 'saved' ? saved : local), ...shared].map(([title, text]) => <details key={title}><summary>{title}</summary><p>{mode === 'local' ? text.replaceAll('Accessibility & reading', 'Accessibility & language').replace('New action item below the map', 'New action item in Actions') : text}</p><div className="help-jump-links" aria-label={`${title}: jump to controls`}>
         {(destinations[title] || []).map(([id, label]) => active.has(id)
           ? <a key={id} href={`#${id}`} onClick={event => jumpToHelpTarget(event, id)}>{label}<span aria-hidden="true"> →</span></a>
           : <span key={id} className="help-unavailable">{label} — {mode === 'saved' ? 'available when this control is shown for your session' : 'not currently available'}</span>)}

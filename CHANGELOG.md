@@ -2,6 +2,8 @@
 
 ## Unpushed
 
+- The live map fills the workspace. Rename the meeting, open tools on demand, and use **D** for Map only. Recording now shows elapsed time and microphone activity. Topic editors adapt to the space beside the map.
+
 - Explore a sample meeting on the welcome page and take a guided tour of the live workspace. The map and recording controls are closer to the top. Find themes, reset and sample batches under Extras, and reading controls, languages and the optional keyboard outline under Accessibility & language.
 - Hold a dragged topic over a collapsed branch in Big picture for two seconds to open it and choose a destination. Escape cancels the move.
 - In Edit mode, click a branch in Big picture to explore it or double-click to edit. Show all keeps the full map visible. Disabled shortcuts now show their previous key crossed out.

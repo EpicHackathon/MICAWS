@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useEffect, useRef, useState } from 'react';
 import type { TranscriptSegment } from './meetingTypes';
 import { formatTime } from '../shared/formatTime.js';
@@ -64,6 +65,18 @@ export default function TranscriptPanel({ preferences, segments = [], isRecordin
     previousCount.current = segments.length;
   }, [segments, announce]);
 
+  const live = !!preferences;
+  // A hidden panel has no scroll height. Catch up on reveal unless the
+  // reader paused following, and keep opt-in announcements outside the dock.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!live || !el || !follow || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => { if (el.clientHeight) el.scrollTop = el.scrollHeight; });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [follow, live]);
+  const status = <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>;
+
   return (
     // Labelled "Transcript" only once something has been said (an empty panel isn't a transcript yet).
     <section className="transcript-panel" aria-label={segments.length ? 'Transcript' : 'Transcript (empty)'}>
@@ -75,7 +88,7 @@ export default function TranscriptPanel({ preferences, segments = [], isRecordin
         </span>
       </header>
       {!preferences && readingControls}
-      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
+      {preferences ? createPortal(status, document.body) : status}
       <div aria-label="Transcript passages" role="region" className="transcript-scroll" ref={scroller} onScroll={handleScroll} tabIndex={0}>
         {segments.length === 0 ? (
           <p className="transcript-empty">Nothing said yet. Press Start Recording to begin.</p>

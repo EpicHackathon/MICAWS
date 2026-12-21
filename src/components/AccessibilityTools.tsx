@@ -21,7 +21,10 @@ export default function AccessibilityTools({ children }: { children?: React.Reac
   });
   function showOutline(show: boolean) {
     setOutline(show);
-    if (!show) document.getElementById('help-outline')?.removeAttribute('open');
+    if (!show) {
+      document.getElementById('help-outline')?.removeAttribute('open');
+      document.querySelector<HTMLButtonElement>('[data-tool=outline][aria-expanded=true]')?.click();
+    }
     try { window.localStorage.setItem('micaws.liveOutline', show ? 'visible' : 'hidden'); }
     catch { setCanSave(false); }
   }
@@ -44,19 +47,22 @@ export default function AccessibilityTools({ children }: { children?: React.Reac
     return () => { for (const key of Object.keys(defaults)) root.removeAttribute(`data-a11y-${key.toLowerCase()}`); };
   }, [preferences]);
   const labels: Record<string, string> = { 'help-map': 'Skip to mind map', 'help-transcript': 'Skip to transcript', 'help-outline': 'Skip to accessible outline', 'help-connect': 'Skip to connection form', 'help-library': 'Skip to meeting library' };
-  return <>
-    <nav className="skip-links" aria-label="Skip to workspace sections">{targets.map(id => <a key={id} href={`#${id}`} onClick={event => jumpToHelpTarget(event, id)}>{labels[id]}</a>)}</nav>
-    <details name={children ? "workspace-tools" : undefined} className="accessibility-tools" id="help-accessibility" tabIndex={-1}>
-      <summary>{children ? 'Accessibility & language' : 'Accessibility & reading'}</summary>
+  const options = <>
       {children}
       <div className="accessibility-options">
         {(Object.entries({ largeText: 'Larger text', contrast: 'Stronger contrast', reduceMotion: 'Reduce motion' }) as [keyof Preferences, string][]).map(([key, label]) => <label key={key}><input type="checkbox" checked={preferences[key]} onChange={event => setPreferences(current => ({ ...current, [key]: event.target.checked }))}/>{label}</label>)}
         {children && <label><input type="checkbox" className="enable-outline" checked={outline}
           onChange={event => showOutline(event.target.checked)}/>Show accessible outline and keyboard editing</label>}
-        <KeyboardShortcuts />
+        <KeyboardShortcuts live={!!children} />
         <button aria-description="Restore the default text size, contrast, and motion settings." type="button" onClick={() => { setPreferences({ ...defaults }); if (children) showOutline(false); }}>Reset reading preferences</button>
       </div>
       <p>{children ? 'Text size, contrast and motion apply to both workspaces' : 'Reading settings apply to both workspaces'}{canSave ? ' and are saved in this browser.' : ' for this visit; browser storage is unavailable.'} Your device’s reduced-motion preference is always respected. For a larger map, use its zoom controls or the accessible outline.</p>
+  </>;
+  return <>
+    <nav className="skip-links" aria-label="Skip to workspace sections">{targets.map(id => <a key={id} href={`#${id}`} onClick={event => jumpToHelpTarget(event, id)}>{labels[id]}</a>)}</nav>
+    <details name={children ? "workspace-tools" : undefined} className="accessibility-tools" id="help-accessibility" tabIndex={-1}>
+      <summary>{children ? 'Accessibility & language' : 'Accessibility & reading'}</summary>
+      {children ? <div className="accessibility-menu">{options}</div> : options}
     </details>
   </>;
 }

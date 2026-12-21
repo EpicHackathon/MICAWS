@@ -26,6 +26,7 @@ export class MicrophoneSession {
   language: string; startSeconds: number; id: string; controller: AbortController;
   queue: AudioQueueItem[]; cancelled: boolean; stopping: boolean; captureDone: boolean;
   processing: boolean; failed: boolean;
+  analyser?: AnalyserNode;
   context?: AudioContext; stream?: MediaStream; source?: MediaStreamAudioSourceNode; node?: AudioWorkletNode;
   retryTimer?: ReturnType<typeof setTimeout>; stopTimer?: ReturnType<typeof setTimeout>;
   constructor({ onTranscript, onStatus, onError, onAudioChunk, onCaptureDone, workletUrl, language = 'auto', startSeconds = 0, retryDelays = RETRY_DELAYS_MS }: MicrophoneSessionOptions) {
@@ -79,6 +80,13 @@ export class MicrophoneSession {
         void this.drain();
       };
       this.source.connect(this.node);
+      try {
+        const meter = this.context.createAnalyser?.();
+        if (meter) {
+          this.source.connect(meter);
+          this.analyser = meter;
+        }
+      } catch { /* A level display is optional for capture. */ }
       this.node.connect(this.context.destination);
       this.stream.getAudioTracks().forEach(track => {
         track.onended = () => this.stop();
@@ -182,6 +190,7 @@ export class MicrophoneSession {
     if (this.context) this.context.onstatechange = null;
     this.stream?.getTracks().forEach(track => track.stop());
     this.source?.disconnect();
+    this.analyser = undefined;
     this.node?.disconnect();
     this.node?.port.close();
     if (this.context && this.context.state !== 'closed') void this.context.close().catch(() => {});

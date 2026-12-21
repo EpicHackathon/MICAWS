@@ -3,10 +3,10 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 const key = 'micaws.liveTour.v1';
 const steps = [
   ['[data-shortcut="start"]', 'Start with your voice', 'Start Recording asks for microphone access. Speech language is detected automatically unless you choose one under Accessibility & language.'],
-  ['.manual-input > summary', 'Prefer to type?', 'Open this control in the transcript panel to add a thought without speaking. You can mix typed notes and recorded speech.'],
-  ['#help-map .panel-heading', 'Explore the mind map', 'Topics appear here as you talk. Click a topic to explore its branch. Turn on Edit and double-click to change its wording.'],
-  ['#help-tasks h2', 'Keep track of next steps', 'Add your own action items or review the ones found in the discussion. Stop recording to finish processing your meeting.'],
-  ['#help-recording h2', 'Keep your recording', 'Download the audio below the map before closing or refreshing this tab. Replay this tour anytime from Help.'],
+  ['[data-tool=transcript]', 'Prefer to type?', 'Open Transcript and select Type meeting text to add a thought without speaking. You can mix typed notes and recorded speech.'],
+  ['.focus-switch', 'Explore the mind map', 'Map only hides the tools while you explore. Press Escape to return. Click a topic to explore its branch. Turn on Edit and double-click to change its wording.'],
+  ['[data-tool=tasks]', 'Keep track of next steps', 'Add your own action items or review the ones found in the discussion. Stop recording to finish processing your meeting.'],
+  ['[data-tool=recording]', 'Keep your recording', 'Open Audio to download your recording before closing or refreshing this tab. Replay this tour anytime from Help.'],
 ] as const;
 
 export function firstVisit() {
@@ -21,7 +21,6 @@ export default function LiveTour({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
   const [selector, title, description] = steps[step];
   const last = step === steps.length - 1;
-  const showTranscript = selector.startsWith('.manual') && !document.querySelector(selector);
 
   useLayoutEffect(() => {
     const panel = dialog.current!;
@@ -35,8 +34,7 @@ export default function LiveTour({ onClose }: { onClose: () => void }) {
 
   useLayoutEffect(() => {
     const panel = dialog.current!, box = highlight.current!;
-    const target = document.querySelector<HTMLElement>(selector) ??
-      document.querySelector<HTMLElement>('.transcript-toggle')!;
+    const target = document.querySelector<HTMLElement>(selector)!;
     function position() {
       const height = panel.offsetHeight;
       const before = target.getBoundingClientRect();
@@ -71,8 +69,7 @@ export default function LiveTour({ onClose }: { onClose: () => void }) {
     <dialog className="live-tour" ref={dialog} onCancel={dismiss} aria-labelledby="tour-title" aria-describedby="tour-copy">
       <div className="tour-progress">Workspace tour · {step + 1} of {steps.length}</div>
       <h2 id="tour-title" tabIndex={-1}>{title}</h2>
-      <p id="tour-copy">{showTranscript
-        ? 'Select Show transcript, then open Type meeting text instead of speaking.' : description}</p>
+      <p id="tour-copy">{description}</p>
       <footer>
         {!last && <button aria-description="Close the tour. Reopen it anytime from Help." onClick={dismiss}>Skip tour</button>}
         {step > 0 && <button aria-description="Return to the previous highlighted control." onClick={() => setStep(step - 1)}>Back</button>}

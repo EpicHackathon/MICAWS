@@ -4,14 +4,14 @@ import WorkspaceHelp from './WorkspaceHelp';
 import WorkspaceIcon from './WorkspaceIcon';
 import LiveTour, { firstVisit } from './LiveTour';
 
-export default function LiveHeader({ children, preferences }: { children: React.ReactNode; preferences: React.ReactNode }) {
+export default function LiveHeader({ title, onTitle, children, preferences }: { title: string; onTitle: (title: string) => void; children: React.ReactNode; preferences: React.ReactNode }) {
   const [theme, setTheme] = useState('neutral');
   const [tour, setTour] = useState(firstVisit);
   useEffect(() => { document.body.dataset.theme = theme; }, [theme]);
   useEffect(() => {
     function dismiss(event: Event) {
-      const menu = document.querySelector<HTMLDetailsElement>('.live-extras[open]');
-      if (!menu) return;
+      const menu = document.querySelector<HTMLDetailsElement>('.live-nav > details[open]');
+      if (!menu || document.querySelector('dialog[open]')) return;
       if (event instanceof window.KeyboardEvent) {
         if (event.key !== 'Escape') return;
         event.preventDefault();
@@ -32,6 +32,10 @@ export default function LiveHeader({ children, preferences }: { children: React.
         <a className="brand" href={new URLSearchParams(window.location.search).has('dev') ? '/?dev' : '/'} target="_blank" rel="noopener noreferrer" aria-label="MICAWS home, opens in a new tab">
           <span className="brand-mark" aria-hidden="true"><WorkspaceIcon name="mark"/></span>MICAWS
         </a>
+        <h1><input aria-label="Meeting name" maxLength={120} value={title}
+          onChange={event => onTitle(event.target.value)}
+          onBlur={() => onTitle(title.trim() || 'Untitled meeting')}
+          onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}/></h1>
         <a id="help-saved-link" className="live-library" href="/workspace" target="_blank" rel="noopener noreferrer"
           title="Open saved meetings in a new tab. Requires the saved-meeting server.">
           <WorkspaceIcon name="library"/> Saved meetings <WorkspaceIcon name="arrow"/>
