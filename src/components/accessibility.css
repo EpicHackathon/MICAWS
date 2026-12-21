@@ -19,6 +19,7 @@ html[data-a11y-reducemotion="true"] *, html[data-a11y-reducemotion="true"] *::be
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-iteration-count: 1 !important; } }
 .workspace-button-hint {
+  pointer-events: none;
   position: fixed;
   z-index: 10001;
   max-width: min(32ch, calc(100vw - 8px));

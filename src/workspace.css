@@ -73,6 +73,10 @@ button { font-family: inherit; font-size: 0.8125rem; border-radius: 8px; }
   .workspace-intro { align-items: flex-start; flex-direction: column; gap: 12px; }
   .meeting-layout { flex-direction: column; height: auto; gap: 16px; }
   .meeting-map-area { height: 520px; flex: none; }
+  /* Saved meeting tools wrap above the map. Keep them in the page flow
+     so the canvas never covers the transcript toggle underneath. */
+  .meeting-layout:has(> .transcript-side) .meeting-map-area { height: auto; }
+  .meeting-layout:has(> .transcript-side) .mindmap-frame { flex: none; height: 32rem; }
   .transcript-side { width: 100% !important; height: 440px; }
   .transcript-side.collapsed { height: auto; }
   .transcript-resizer { display: none; }

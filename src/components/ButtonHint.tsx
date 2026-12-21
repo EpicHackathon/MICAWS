@@ -45,7 +45,7 @@ export default function ButtonHint() {
     document.addEventListener('focusin', show, options);
     document.addEventListener('pointerout', leave, options);
     document.addEventListener('focusout', leave, options);
-    document.addEventListener('click', hide, options);
+    document.addEventListener('click', hide, { ...options, capture: true });
     document.addEventListener('keydown', key, options);
     document.addEventListener('fullscreenchange', hide, options);
     window.addEventListener('scroll', place, { ...options, capture: true });

@@ -132,6 +132,7 @@ export default function MeetingView({
         ) : (
             <div className="mindmap-frame">
                 <MindMap key={showSample ? "sample" : "meeting"} nodes={nodes} edges={edges} outlineFailure={outlineFailure} live={!showSample} onEdit={onEdit}
+                  panelOpen={isLiveWorkspace ? !!activePanel : !transcriptHidden}
                   onSelectNode={onSelectNode
                     ? id => {
                         const node = nodes.find(n => n.id === id);

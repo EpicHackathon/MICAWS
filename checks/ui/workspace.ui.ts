@@ -44,7 +44,7 @@ async function expectTopics(page: Page, ids: string[]) {
   for (const id of ids) await expect(topic(page, id)).toBeVisible();
 }
 
-test('branch navigation — single-click explores, double-click edits only in Edit', async ({ page }) => {
+test('branch navigation — single-click explores, double-click edits in either mode', async ({ page }) => {
   const overview = ['project', 'stack', 'data', 'roles', 'timeline', 'errors', 'demo', 'quiz'];
   const branch = ['stack', 'stack-react', 'stack-openai', 'stack-flow', 'openai-whisper', 'openai-gpt'];
   const editor = page.locator('.edit-panel');
@@ -79,8 +79,138 @@ test('branch navigation — single-click explores, double-click edits only in Ed
   await button(page, 'Close').click();
   await button(page, 'Done editing').click();
   await topic(page, 'stack').dblclick();
-  await expectTopics(page, branch);
+  await expect(editor.getByLabel('Title', { exact: true })).toHaveValue('Tech Stack');
+  await expectTopics(page, overview);
+  await editor.getByLabel('Title', { exact: true }).fill('New stack');
+  await button(page, 'Save').click();
   await expect(editor).toHaveCount(0);
+  await expect(topic(page,'stack')).toContainText('New stack');
+  await expect(button(page, 'Edit')).toBeVisible();
+  await topic(page,'stack').click();
+  await expectTopics(page, branch);
+  await topic(page,'stack-react').dblclick();
+  await expect(editor).toBeVisible();
+  await button(page,'Close').click();
+  await expectTopics(page, branch);
+});
+
+const cameraView = (page: Page) => page.locator('.react-flow__viewport').evaluate(el => {
+  const m = new DOMMatrix(getComputedStyle(el).transform);
+  const area = el.closest('.react-flow')!.getBoundingClientRect();
+  return { zoom: m.a, x: (area.width / 2 - m.e) / m.a, y: (area.height / 2 - m.f) / m.a };
+});
+
+test('manual zoom reveals nearby children gradually and Fit map restores the overview', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  const stack = topic(page, 'stack');
+  const detail = topic(page, 'stack-react');
+  await expect(stack).toBeVisible();
+  for (const layout of ['Tree', 'Linear', 'Bubble']) {
+    await button(page, layout).click();
+    await page.waitForTimeout(650);
+    const before = await cameraView(page);
+    const rect = (await stack.boundingBox())!;
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.mouse.wheel(0, -140);
+    await expect(detail).toBeVisible();
+    await expect(topic(page,'project')).toBeVisible();
+    await expect(topic(page,'stack')).not.toHaveClass(/is-focus/);
+    await page.waitForTimeout(400);
+    const partial = await detail.evaluate(el => Number(getComputedStyle(el).opacity));
+    expect(partial).toBeGreaterThan(0);
+    expect(partial).toBeLessThan(1);
+    const after = (await stack.boundingBox())!;
+    expect(Math.abs(after.x + after.width/2 - rect.x - rect.width/2)).toBeLessThan(3);
+    await page.mouse.wheel(0, -280);
+    await expect(detail).toHaveCSS('opacity','1');
+    await expect(topic(page,'openai-gpt')).toBeVisible();
+    await page.mouse.wheel(0, 440);
+    await expect(detail).toHaveCount(0);
+    await button(page, 'Fit map').click();
+    await expect.poll(async () => (await cameraView(page)).zoom).toBeCloseTo(before.zoom, 3);
+  }
+  await button(page, 'Tree').click();
+  await page.waitForTimeout(650);
+  await topic(page,'roles').hover();
+  await page.mouse.wheel(0,-110);
+  await expect(topic(page,'roles-rikki')).toBeVisible();
+  await topic(page,'data').hover();
+  await page.mouse.wheel(0,-110);
+  await expect(topic(page,'data-transcript')).toBeVisible();
+  await expect(topic(page,'roles-rikki')).toHaveCount(0);
+});
+
+test('rapid zoom steps accumulate and pointer pan takes over an active transition', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  await expect(topic(page,'stack')).toBeVisible();
+  await button(page,'Fit map').click();
+  const initial = await cameraView(page);
+  await button(page,'Zoom in').evaluate(el => {
+    for (let i = 0; i < 3; i++) (el as HTMLButtonElement).click();
+  });
+  await expect.poll(async () => (await cameraView(page)).zoom).toBeCloseTo(initial.zoom * 1.2 ** 3, 3);
+  await button(page,'Fit map').click();
+  await topic(page,'stack').click();
+  await expect(topic(page,'stack')).toHaveClass(/is-focus/);
+  const area = (await page.locator('.react-flow').boundingBox())!;
+  await page.mouse.move(area.x + 16, area.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(area.x + 90, area.y + 72, {steps: 5});
+  await page.mouse.up();
+  const end = await cameraView(page);
+  await page.waitForTimeout(550);
+  expect(await cameraView(page)).toEqual(end);
+});
+
+test('dragging the quick-edited topic stays in Edit after closing', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await topic(page,'roles').dblclick();
+  await expect(page.locator('#edit-node-title')).toBeVisible();
+  const {x,y} = await centerOf(topic(page,'roles'));
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x+12,y+8,{steps:5});
+  await page.mouse.up();
+  await expect(button(page,'Done editing')).toBeVisible();
+  await button(page,'Close').click();
+  await expect(button(page,'Done editing')).toBeVisible();
+  await expect(topic(page,'roles')).toBeVisible();
+});
+
+test('manual camera survives Edit and scales once per sidebar open or close', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await expect(topic(page,'project')).toBeVisible();
+  await button(page, 'Zoom in').click();
+  const canvas = (await page.locator('.react-flow').boundingBox())!;
+  await page.mouse.move(canvas.x+20,canvas.y+40);
+  await page.mouse.down();
+  await page.mouse.move(canvas.x+85,canvas.y+65,{steps:6});
+  await page.mouse.up();
+  const original = await cameraView(page);
+  await button(page,'Edit').click();
+  await expect.poll(async () => (await cameraView(page)).zoom).toBeCloseTo(original.zoom, 3);
+  await button(page,'Done editing').click();
+  await button(page, 'Transcript').click();
+  const scale = async () => {
+    const bounds = (await page.locator('.react-flow').boundingBox())!;
+    return canvas.width > 960 ? bounds.width / canvas.width : bounds.height / canvas.height;
+  };
+  await expect.poll(scale).toBeLessThan(1);
+  await expect.poll(async () => (await cameraView(page)).zoom).toBeCloseTo(original.zoom * await scale(), 3);
+  const open = await cameraView(page);
+  expect(Math.abs(open.x-original.x)).toBeLessThan(2);
+  expect(Math.abs(open.y-original.y)).toBeLessThan(2);
+  await button(page, 'Actions').click();
+  await expect.poll(async () => (await cameraView(page)).zoom).toBeCloseTo(original.zoom * await scale(),3);
+  const ratio = await scale();
+  await button(page,'Zoom in').click();
+  const adjusted = await cameraView(page);
+  await button(page,'Actions').click();
+  await expect.poll(async () => (await cameraView(page)).zoom).toBeCloseTo(adjusted.zoom / ratio,3);
 });
 
 async function setLargerText(page: Page, enabled: boolean) {
@@ -321,6 +451,7 @@ test('map dragging — short moves are harmless, gaps reorder topics and roots c
 });
 
 test('branch transition keeps the clicked topic anchored while the camera zooms', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await loadSample(page);
   const stack = topic(page, 'stack');
   await expect(stack).toBeVisible();
@@ -329,8 +460,34 @@ test('branch transition keeps the clicked topic anchored while the camera zooms'
     return { x: pos.e + (el as HTMLElement).offsetWidth / 2, y: pos.f + (el as HTMLElement).offsetHeight / 2 };
   });
   const start = await worldCenter();
+  await stack.evaluate(el => {
+    const viewport = document.querySelector('.react-flow__viewport')!;
+    const measure = () => {
+      const m = new DOMMatrix(getComputedStyle(viewport).transform);
+      return { x: m.e, y: m.f, zoom: m.a };
+    };
+    const frames = [measure()];
+    const record = () => {
+      frames.push(measure());
+      if (el.classList.contains('is-focus')) {
+        viewport.setAttribute('data-camera-samples', JSON.stringify(frames));
+      }
+      if (performance.now() - start < 2200) requestAnimationFrame(record);
+    };
+    const start = performance.now();
+    requestAnimationFrame(record);
+  });
   await stack.click();
   await expect(stack).toHaveClass(/is-focus/);
+  await page.waitForTimeout(700);
+  const frames = JSON.parse((await page.locator('.react-flow__viewport').getAttribute('data-camera-samples'))!) as { x:number; y:number; zoom:number }[];
+  for (const axis of ['x','y','zoom'] as const) {
+    const values = frames.map(f => f[axis]);
+    const distance = Math.abs(values[0] - values.at(-1)!);
+    const travel = values.slice(1).reduce((n, v, i) => n + Math.abs(v - values[i]), 0);
+    expect(travel, 'Camera should not reverse or reset on ' + axis).toBeLessThanOrEqual(distance + .05);
+  }
+  expect(new Set(frames.map(f => f.zoom)).size).toBeGreaterThan(3);
   await expect(page.locator('.branch-leaving')).toHaveCount(0);
   await expect.poll(async () => {
     const end = await worldCenter();
@@ -866,11 +1023,7 @@ test('recording shortcuts respect microphone state and never capture while typin
   await expect(stop).toBeDisabled();
 });
 
-test('saved viewer shortcuts respect read-only access, search and custom preferences', async ({ page }) => {
-  await page.keyboard.press('?');
-  await page.getByRole('button', { name: /Change Bubble view shortcut/ }).click();
-  await page.keyboard.press('b');
-  await page.keyboard.press('Escape');
+async function openSaved(page: Page, role: 'viewer' | 'editor') {
   const id = '6692f265-367e-45eb-86f9-3565022835fd';
   const meeting = { ...newMeeting({ id, title: 'Shortcut review', series: 'Test' }), state: mockMeeting };
   await page.route('**/workspace', route => route.fulfill({ path: files.get('/')! }));
@@ -878,13 +1031,42 @@ test('saved viewer shortcuts respect read-only access, search and custom prefere
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/config')) return route.fulfill({ json: { provider: 'mock', demo: true, embedOrigins: [] } });
     if (path.endsWith('/demo-session')) return route.fulfill({ json: { token: 'test' } });
-    if (path.endsWith('/session')) return route.fulfill({ json: { role: 'viewer', meetingId: id, org: 'test' } });
+    if (path.endsWith('/session')) return route.fulfill({ json: { role, meetingId: id, org: 'test' } });
+    if (path.endsWith('/recovery-key')) return route.fulfill({ json: { key: Buffer.alloc(32).toString('base64') } });
     if (path.endsWith(id)) return route.fulfill({ json: meeting });
     await route.abort();
   });
   await page.goto(origin + '/workspace');
   await button(page, 'Open sample workspace').click();
   await expect(topic(page, 'stack')).toBeVisible();
+}
+
+test('saved editor supports direct editing and proportional transcript resizing', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openSaved(page,'editor');
+  const first = await cameraView(page);
+  const area = page.locator('.react-flow');
+  const start = (await area.boundingBox())!;
+  await button(page,'Hide transcript').click();
+  const wide = (await area.boundingBox())!;
+  await expect.poll(async () => (await cameraView(page)).zoom).toBeCloseTo(first.zoom * wide.width / start.width, 2);
+  await button(page,'Show transcript').click();
+  await expect.poll(async () => (await cameraView(page)).zoom).toBeCloseTo(first.zoom, 2);
+  await topic(page,'stack').dblclick();
+  await expect(page.locator('#edit-node-title')).toHaveValue('Tech Stack');
+  await button(page,'Close').click();
+  await expect(button(page,'Edit')).toBeVisible();
+});
+
+test('saved viewer shortcuts respect read-only access, search and custom preferences', async ({ page }) => {
+  await page.keyboard.press('?');
+  await page.getByRole('button', { name: /Change Bubble view shortcut/ }).click();
+  await page.keyboard.press('b');
+  await page.keyboard.press('Escape');
+  await openSaved(page,'viewer');
+  await topic(page,'stack').dblclick();
+  await expect(page.locator('#edit-node-title')).toHaveCount(0);
+  await expect(button(page,'Edit')).toHaveCount(0);
   await page.keyboard.press('b');
   await expect(button(page, 'Bubble')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('e');
@@ -1295,13 +1477,19 @@ test('keyboard navigation reveals the transcript and supports resizing without l
   await expect(text).toHaveValue('Remember this thought');
 });
 
-test('live canvas pans to both page edges and only outlines keyboard focus', async ({ page }) => {
+test('live canvas pans to both page edges and stays outline-free during editing', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const map = page.locator('#help-map');
   await page.getByRole('link', { name: 'Skip to mind map' }).press('Enter');
   await expect(map).toBeFocused();
-  await expect(map).toHaveCSS('outline-style', 'solid');
+  await expect(map).toHaveCSS('outline-style', 'none');
   await button(page, 'Load sample meeting').click();
+  await page.locator('.react-flow__pane').click({ position: { x: 12, y: 15 } });
+  await page.keyboard.press('e');
+  await expect(button(page,'Done editing')).toBeVisible();
+  for (const el of await page.locator('#help-map,.mindmap,.map-canvas,.react-flow,.react-flow__pane').all())
+    await expect(el).toHaveCSS('outline-style','none');
+  await page.keyboard.press('e');
   const viewport = page.locator('.react-flow__viewport');
   const pane = page.locator('.react-flow__pane');
   const {width, height} = page.viewportSize()!;

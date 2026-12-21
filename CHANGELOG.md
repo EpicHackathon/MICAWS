@@ -1,5 +1,9 @@
 # MICAWS changes
 
+## Unpushed
+
+- Live and saved maps ease into branches and reveal nearby children as you zoom. Double-click a topic with editing access to edit it directly. Dragging that topic keeps Edit mode on. Panels scale the view proportionally and preserve your place. The canvas stays free of outlines while buttons and topics retain focus indicators.
+
 ## 2026-12-20 · main
 
 - Live map connectors pulse with microphone activity in Tree, Linear and Bubble. Pulses fade toward each topic. Turn them off under **Accessibility & language**. Developers can preview them with an audible sample in **Extras**.
