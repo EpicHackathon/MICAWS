@@ -756,7 +756,66 @@ test('shortcut preferences reject duplicates, persist, disable and reset', async
   await expect(button(page, 'Edit')).toBeVisible();
 });
 
+test('connector pulses follow sample audio across layouts and respect motion settings', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  const active = page.locator('.react-flow__edge-path[data-pulse]');
+  const extras = page.locator('.live-extras summary');
+  const settings = page.locator('#help-accessibility summary');
+  const toggle = page.getByLabel('Audio pulses on map connectors');
+  await extras.click();
+  const audio = page.locator('.sample-audio audio');
+  await expect(audio).toBeVisible();
+  await audio.press('Space');
+  await expect(audio).toHaveJSProperty('paused', false);
+  await expect(audio).toHaveJSProperty('muted', false);
+  await extras.click();
+  for (const style of ['Tree', 'Linear', 'Bubble']) {
+    await button(page, style).click();
+    await expect.poll(() => active.evaluateAll(lines => lines.some(line =>
+      (line.getAttribute('d')?.split(' L').length ?? 0) > 10))).toBe(true);
+    await expect.poll(() => active.evaluateAll(lines => lines.some(line =>
+      line.getAttribute('d')?.includes('NaN')))).toBe(false);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(active).toHaveCount(0);
+  await settings.click();
+  await page.getByLabel('Reduce motion', { exact: true }).check();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForTimeout(800);
+  await expect(active).toHaveCount(0);
+  await page.getByLabel('Reduce motion', { exact: true }).uncheck();
+  await expect(active.first()).toBeAttached();
+  await toggle.press('Space');
+  await expect(toggle).not.toBeChecked();
+  await expect(active).toHaveCount(0);
+  await toggle.press('Space');
+  await expect(active.first()).toBeAttached();
+  await settings.click();
+  await extras.click();
+  await audio.evaluate((el: HTMLAudioElement) => { el.currentTime = 4; });
+  await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeGreaterThan(4);
+  await expect(active.first()).toBeAttached();
+  await audio.press('Space');
+  await expect(audio).toHaveJSProperty('paused', true);
+  await expect(active).toHaveCount(0);
+  await extras.click();
+  await settings.click();
+  await toggle.uncheck();
+  await page.reload();
+  await settings.click();
+  await expect(toggle).not.toBeChecked();
+});
+
 test('recording shortcuts respect microphone state and never capture while typing', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  const extras = page.locator('.live-extras summary');
+  await extras.click();
+  const player = await page.locator('.sample-audio audio').elementHandle();
+  await player!.press('Space');
+  await expect(page.locator('[data-pulse]').first()).toBeAttached();
+  await extras.click();
   await page.evaluate(() => {
     const track = { stop() {}, addEventListener() {} };
     const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
@@ -767,7 +826,7 @@ test('recording shortcuts respect microphone state and never capture while typin
         audioWorklet = { addModule: async () => {} };
         resume() {}
         close() { return Promise.resolve(); }
-        createAnalyser() { return { fftSize: 32, getByteTimeDomainData: (data: Uint8Array) => data.fill(160) }; }
+        createAnalyser() { return { fftSize: 32, getByteTimeDomainData: (data: Uint8Array) => data.fill(document.body.hasAttribute('data-muted') ? 128 : 160) }; }
         createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
       },
       AudioWorkletNode: class {
@@ -779,6 +838,7 @@ test('recording shortcuts respect microphone state and never capture while typin
     });
   });
   const start = button(page, 'Start Recording'), stop = button(page, 'Stop & Process Stream');
+  await page.evaluate(() => document.body.setAttribute('data-muted', ''));
   await button(page, 'Actions').click();
   const input = page.getByLabel('New action item');
   await input.press('Shift+r');
@@ -786,6 +846,11 @@ test('recording shortcuts respect microphone state and never capture while typin
   await start.focus();
   await page.keyboard.press('Shift+r');
   await expect(stop).toBeEnabled();
+  expect(await player!.evaluate(el => (el as HTMLAudioElement).paused)).toBe(true);
+  await expect(page.getByLabel('Microphone level')).toHaveJSProperty('value', 0);
+  await expect(page.locator('[data-pulse]')).toHaveCount(0);
+  await page.evaluate(() => document.body.removeAttribute('data-muted'));
+  await expect(page.locator('[data-pulse]').first()).toBeAttached();
   await expect(page.getByLabel('Microphone level')).toHaveJSProperty('value', 0.25);
   await expect(page.locator('.capture-meter time')).not.toHaveText('00:00');
   await input.press('Shift+s');
@@ -794,6 +859,7 @@ test('recording shortcuts respect microphone state and never capture while typin
   await expect(stop).toBeInViewport();
   await stop.focus();
   await page.keyboard.press('Shift+s');
+  await expect(page.locator('[data-pulse]')).toHaveCount(0);
   await expect(page.locator('.capture-meter')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(start).toBeEnabled();

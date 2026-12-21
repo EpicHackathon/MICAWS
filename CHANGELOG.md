@@ -2,6 +2,8 @@
 
 ## Unpushed
 
+- Live map connectors pulse with microphone activity in Tree, Linear and Bubble. Pulses fade toward each topic. Turn them off under **Accessibility & language**. Developers can preview them with an audible sample in **Extras**.
+
 - The live map fills the workspace. Rename the meeting, open tools on demand, and use **D** for Map only. Recording now shows elapsed time and microphone activity. Topic editors adapt to the space beside the map.
 
 - Explore a sample meeting on the welcome page and take a guided tour of the live workspace. The map and recording controls are closer to the top. Find themes, reset and sample batches under Extras, and reading controls, languages and the optional keyboard outline under Accessibility & language.

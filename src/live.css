@@ -77,6 +77,15 @@ body[data-theme="neutral"] .live-shell .mindmap {
   box-shadow: 0 10px 40px #0b2f2724;
 }
 .live-extras-body > span { font-size: .9rem; font-weight: 600; }
+.live-extras-body .sample-audio { display: grid; gap: .5rem; min-width: 0; }
+.sample-audio audio { width: 100%; min-width: 0; }
+/* Keep the stroke steady between packets, including at overview zoom. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-a11y-reducemotion=true],[data-a11y-disablepulses=true]) .live-shell .mindmap .audio-connectors .react-flow__edge-path {
+    stroke: color-mix(in srgb, var(--map-line), var(--title) 36%);
+    stroke-width: 2;
+  }
+}
 .live-extras-body .theme-switch { margin: 0; display: flex; flex-wrap: wrap; }
 .live-extras-body button { flex: 1; min-height: 42px; font-size: .9rem; }
 .live-extras-body .theme-switch button[aria-pressed=true] { color: var(--color-btn-primary-text); background: var(--color-btn-primary); }

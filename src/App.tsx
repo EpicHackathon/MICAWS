@@ -1,5 +1,7 @@
 import { useReadingPreferences, type ReadingPreferences } from './components/TranscriptPanel';
 import LiveHeader from './components/LiveHeader';
+import { ConnectorAudio } from './components/ConnectorAudio';
+import SampleAudio from './components/SampleAudio';
 import { newPassage, revisePassage, type LivePassage } from './shared/livePassage.js';
 import LiveCorrection from './components/LiveCorrection.js';
 import DescriptionPermission from './components/DescriptionPermission.js';
@@ -110,6 +112,8 @@ export default function App() {
   const reading = useReadingPreferences();
   const [outputLanguage, setOutputLanguage] = useState('English');
   const [sampleBatch, setSampleBatch] = useState(0);
+  const [sample, setSample] = useState<AnalyserNode>();
+  const samplePlayer = useRef<HTMLAudioElement>(null);
   const [sourceLanguage, setSourceLanguage] = useState('auto');
   const [translationLanguage, setTranslationLanguage] = useState('');
   const translation = useTranslations(segments, translationLanguage);
@@ -127,7 +131,16 @@ export default function App() {
   }, { language: sourceLanguage, workletUrl });
   const isRecording = microphone.status === 'recording';
   const busy = microphone.status !== 'idle';
-  const startRecording = () => microphone.start(Math.max(nextStart.current, segments.at(-1)?.time ?? 0));
+  function stopPreview() {
+    const player = samplePlayer.current;
+    if (player && !player.paused) player.pause();
+    if (player?.currentTime) player.currentTime = 0;
+    setSample(undefined);
+  }
+  const startRecording = () => {
+    stopPreview();
+    return microphone.start(Math.max(nextStart.current, segments.at(-1)?.time ?? 0));
+  };
   const stopRecording = microphone.stop;
   useEffect(() => {
     if (!microphone.hasRecording && !busy) return;
@@ -143,11 +156,13 @@ export default function App() {
     nextStart.current = 0;
     setPassages([]);
     setSampleBatch(0);
+    stopPreview();
     return true;
   }
 
   return (
     <main className="app-container live-shell" data-map-only={mapOnly} data-busy={busy}>
+      <ConnectorAudio analyser={isRecording ? microphone.analyser : sample}>
       <MeetingResults reading={reading} outputLanguage={outputLanguage}
         segments={segments} 
         isRecording={isRecording} 
@@ -189,6 +204,7 @@ export default function App() {
             >
               {sampleBatch < demoBatches.length ? `Send sample batch ${sampleBatch + 1}` : 'All sample batches sent'}
             </button>}
+            {devMode && !busy && <SampleAudio player={samplePlayer} onSignal={setSample}/>}
             <button aria-description="Clear the current live session and start again." className="btn-ghost" onClick={resetMeeting}>Reset session</button>
           </LiveHeader>
           <div className="live-session"  id="workspace">
@@ -213,6 +229,7 @@ export default function App() {
           {microphone.error && <p role="alert">{microphone.error}</p>}
         </>)}
       </MeetingResults>
+      </ConnectorAudio>
 
     </main>
   );

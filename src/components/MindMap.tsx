@@ -19,7 +19,8 @@ import { bounds, bubbleFamily, clearOffset, corners, hull, orbitOffset, routeEdg
 import { arrangeForest } from '../shared/forestLayout.js';
 import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useRef, useMemo, useLayoutEffect } from 'react';
-import { ReactFlow, BaseEdge, Controls, getViewportForBounds, ViewportPortal, useNodesInitialized, useReactFlow, useStore } from '@xyflow/react';
+import { ReactFlow, Controls, getViewportForBounds, ViewportPortal, useNodesInitialized, useReactFlow, useStore } from '@xyflow/react';
+import { RoutedEdge } from './ConnectorAudio';
 import '@xyflow/react/dist/style.css';
 import './mindmap.css';
 import { moveNode, editNode, deleteNode, subtreeIds, placeBeside, addNode } from '../shared/mapEdits.js';
@@ -59,9 +60,6 @@ function MeasureScene({ scene, signature, frame, onMeasure }: {
     className={'react-flow__node react-flow__node-default ' + n.className} style={n.style}>{n.data.label}</div>), host);
 }
 
-function RoutedEdge({ id, data }: { id: string; data?: Record<string, unknown> }) {
-  return <BaseEdge id={id} path={String(data?.path ?? '')}/>;
-}
 const edgeTypes = { routed: RoutedEdge };
 
 // Shared right-angle trunks follow the original Tree and Linear layouts.
@@ -583,6 +581,17 @@ export default function MindMap({
     for (const point of positions.values()) { point.x += dx; point.y += dy; }
   }
 
+  // Sibling routes share a trunk. Each turn is an anchor for all waves passing it.
+  const junctions = useMemo(() => {
+    const turns = new Map<string, Position[]>();
+    if (mapStyle === 'bubble') return turns;
+    for (const { edge, points } of routes) {
+      const [ , a, b] = points;
+      if (!turns.has(edge.source)) turns.set(edge.source, []);
+      turns.get(edge.source)!.push({ x: b.x - a.x, y: b.y - a.y });
+    }
+    return turns;
+  }, [routes, mapStyle]);
   const drawnEdges = routes.map(({ edge, points }) => {
     const base = basePositions.get(edge.source)!, pos = positions.get(edge.source)!;
     if (mapStyle !== 'bubble' && dragPos && (edge.source === dragPos.id || edge.target === dragPos.id)) {
@@ -590,14 +599,16 @@ export default function MindMap({
       const steps = branchSteps(box(edge.source), box(edge.target), mapStyle, compact && !rootIds.has(edge.source));
       return { ...edge, type: 'routed', data: { path: steps.map((p,i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ') } };
     }
-    const path = points.map((p, i) => {
+    const routed = points.map((p, i) => {
       const endpoint = i === 0 ? edge.source : i === points.length - 1 ? edge.target : null;
       const origin = endpoint && basePositions.get(endpoint);
       const dx = origin && dragPos?.id === endpoint ? dragPos.x - origin.x : pos.x - base.x;
       const dy = origin && dragPos?.id === endpoint ? dragPos.y - origin.y : pos.y - base.y;
-      return (i ? 'L' : 'M') + (p.x + dx) + ' ' + (p.y + dy);
-    }).join(' ');
-    return { ...edge, type: 'routed', data: { path } };
+      return { x: p.x + dx, y: p.y + dy };
+    });
+    const path = routed.map((p,i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
+    const turns = junctions.get(edge.source);
+    return { ...edge, type: 'routed', data: { path, points: routed, turns, sourceSize: size.get(edge.source), targetSize: size.get(edge.target) } };
   });
 
   const sides = LINE_SIDES[mapStyle];

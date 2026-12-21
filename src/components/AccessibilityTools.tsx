@@ -4,7 +4,7 @@ import './accessibility.css';
 import KeyboardShortcuts from './KeyboardShortcuts';
 
 const storageKey = 'micaws.accessibility.v1';
-const defaults = { largeText: false, contrast: false, reduceMotion: false };
+const defaults = { largeText: false, contrast: false, reduceMotion: false, disablePulses: false };
 type Preferences = typeof defaults;
 function readPreferences(): Preferences {
   try {
@@ -51,6 +51,10 @@ export default function AccessibilityTools({ children }: { children?: React.Reac
       {children}
       <div className="accessibility-options">
         {(Object.entries({ largeText: 'Larger text', contrast: 'Stronger contrast', reduceMotion: 'Reduce motion' }) as [keyof Preferences, string][]).map(([key, label]) => <label key={key}><input type="checkbox" checked={preferences[key]} onChange={event => setPreferences(current => ({ ...current, [key]: event.target.checked }))}/>{label}</label>)}
+        {children && <label><input type="checkbox" checked={!preferences.disablePulses}
+          onChange={() => setPreferences(current => ({ ...current, disablePulses: !current.disablePulses }))}/>Audio pulses on map connectors</label>}
+        {children && preferences.reduceMotion && !preferences.disablePulses &&
+          <small role="status">Pulses are paused while Reduce motion is on.</small>}
         {children && <label><input type="checkbox" className="enable-outline" checked={outline}
           onChange={event => showOutline(event.target.checked)}/>Show accessible outline and keyboard editing</label>}
         <KeyboardShortcuts live={!!children} />
