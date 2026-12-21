@@ -80,6 +80,8 @@ test('branch navigation — single-click explores, double-click edits in either 
   await button(page, 'Done editing').click();
   await topic(page, 'stack').dblclick();
   await expect(editor.getByLabel('Title', { exact: true })).toHaveValue('Tech Stack');
+  await expect(button(page,'Done editing')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.edit-hint')).toHaveCount(0);
   await expectTopics(page, overview);
   await editor.getByLabel('Title', { exact: true }).fill('New stack');
   await button(page, 'Save').click();
@@ -135,10 +137,80 @@ test('manual zoom reveals nearby children gradually and Fit map restores the ove
   await topic(page,'roles').hover();
   await page.mouse.wheel(0,-110);
   await expect(topic(page,'roles-rikki')).toBeVisible();
+  const previewWidth = await topic(page,'roles-rikki').evaluate(el => (el as HTMLElement).offsetWidth);
+  const hoverZoom = await cameraView(page);
   await topic(page,'data').hover();
-  await page.mouse.wheel(0,-110);
   await expect(topic(page,'data-transcript')).toBeVisible();
   await expect(topic(page,'roles-rikki')).toHaveCount(0);
+  expect((await cameraView(page)).zoom).toBeCloseTo(hoverZoom.zoom, 3);
+  await topic(page,'roles').click();
+  await expect(topic(page,'roles')).toHaveClass(/is-focus/);
+  const focusedWidth = await topic(page,'roles-rikki').evaluate(el => (el as HTMLElement).offsetWidth);
+  expect(previewWidth / focusedWidth).toBeCloseTo(.75, 2);
+});
+
+test('map history protects text undo, replays edits and positions, and discards redo after a new edit', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  const stack = topic(page,'stack');
+  await expect(stack).toBeVisible();
+  const rename = async (value: string) => {
+    await stack.dblclick();
+    const title = page.locator('#edit-node-title');
+    await title.fill(value);
+    await button(page,'Save').click();
+    await expect(stack).toContainText(value);
+  };
+  await rename('Stack v2');
+  await expect(button(page,'Undo')).toBeEnabled();
+  await stack.dblclick();
+  const input = page.locator('#edit-node-title');
+  await input.press('End');
+  await input.pressSequentially('!');
+  await expect(button(page,'Undo')).toBeDisabled();
+  await input.press('Control+z');
+  await expect(input).toHaveValue('Stack v2');
+  await expect(button(page,'Undo')).toBeEnabled();
+  await button(page,'Close').click();
+  await page.keyboard.press('Control+z');
+  await expect(stack).toContainText('Tech Stack');
+  await page.keyboard.press('Control+Shift+z');
+  await expect(stack).toContainText('Stack v2');
+  const root = topic(page,'project');
+  const start = await centerOf(root);
+  await page.mouse.move(start.x,start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x+28,start.y+35,{steps:8});
+  await page.mouse.up();
+  const end = await centerOf(root);
+  expect(end.y-start.y).toBeGreaterThan(25);
+  await button(page,'Undo').click();
+  await expect.poll(async () => (await centerOf(root)).y).toBeCloseTo(start.y,0);
+  await page.keyboard.press('Control+y');
+  await expect.poll(async () => (await centerOf(root)).y).toBeCloseTo(end.y,0);
+  await button(page,'Undo').click();
+  await rename('Updated stack');
+  await expect(button(page,'Redo')).toBeDisabled();
+});
+
+test('undo recovers the last deleted tree and redo stays separate from the live meeting', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  const root = topic(page,'project');
+  await root.dblclick();
+  await button(page,'Delete').click();
+  await button(page,'Yes, delete').click();
+  await expect(root).toHaveCount(0);
+  await button(page,'Undo').click();
+  await expect(root).toBeVisible();
+  await expect(topic(page,'stack')).toBeVisible();
+  await button(page,'Back to live meeting').click();
+  await expect(button(page,'Redo')).toHaveCount(0);
+  await loadSample(page);
+  await button(page,'Redo').click();
+  await expect(root).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(root).toBeVisible();
 });
 
 test('rapid zoom steps accumulate and pointer pan takes over an active transition', async ({ page }) => {
@@ -382,6 +454,36 @@ async function centerOf(node: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+test('holding a topic enables one drag with a single centered insertion bar and one undo step', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  const quiz = topic(page,'quiz');
+  await expect(quiz).toBeVisible();
+  const start = await centerOf(quiz);
+  await page.mouse.move(start.x,start.y);
+  await page.mouse.down();
+  await expect(quiz).toHaveClass(/edit-selected/);
+  const left = (await topic(page,'data').boundingBox())!;
+  const right = (await topic(page,'roles').boundingBox())!;
+  const gap = right.x - left.x - left.width;
+  for (const fraction of [.2,.8]) {
+    await page.mouse.move(right.x - gap * fraction, right.y+right.height/2, {steps:8});
+    const marker = page.locator('.map-insert-marker');
+    await expect(marker).toHaveCount(1);
+    await expect.poll(async () => Math.abs((await centerOf(marker)).x - (right.x - gap/2))).toBeLessThan(2);
+  }
+  await page.mouse.up();
+  await expect(button(page,'Edit')).toBeVisible();
+  await expect.poll(async () => (await centerOf(topic(page,'data'))).x < (await centerOf(quiz)).x
+    && (await centerOf(quiz)).x < (await centerOf(topic(page,'roles'))).x).toBe(true);
+  await button(page,'Undo').click();
+  await expect.poll(async () => (await centerOf(quiz)).x).toBeCloseTo(start.x,0);
+  await expect(button(page,'Undo')).toBeDisabled();
+  await button(page,'Redo').click();
+  await expect.poll(async () => (await centerOf(topic(page,'data'))).x < (await centerOf(quiz)).x
+    && (await centerOf(quiz)).x < (await centerOf(topic(page,'roles'))).x).toBe(true);
+});
+
 test('map dragging — short moves are harmless, gaps reorder topics and roots carry their tree', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await loadSample(page);
@@ -425,7 +527,9 @@ test('map dragging — short moves are harmless, gaps reorder topics and roots c
   await expect.poll(async () => (await centerOf(roles)).x > (await centerOf(topic(page, 'demo'))).x).toBe(true);
   const canvas = (await page.locator('.map-canvas').boundingBox())!;
   await drag(stack, { x: canvas.x + canvas.width / 2, y: canvas.y + 16 });
-  await expect(page.locator('.edit-hint')).toContainText('create an independent tree');
+  await expect(page.locator('.map-announcement.sr-only')).toContainText('create an independent tree');
+  await expect(page.locator('.map-announcement')).toHaveCSS('clip-path','inset(50%)');
+  await expect(page.locator('.edit-hint')).toHaveCount(0);
   await page.mouse.up();
   await expect(stack).toHaveClass(/shape-main/);
   await expect(page.locator('.shape-main')).toHaveCount(2);
@@ -507,6 +611,18 @@ test('manual action items can be created before the first topic and edited', asy
   await expect(section.getByRole('listitem')).toContainText('Send signed minutes');
   await section.getByText('Delete task').click();
   await expect(section.getByRole('heading')).toHaveText('Meeting action items (0)');
+  await button(page,'Undo').click();
+  await expect(section.getByRole('listitem')).toContainText('Send signed minutes');
+  await page.keyboard.press('Control+z');
+  await expect(section.getByRole('listitem')).toContainText('Send minutes');
+  await page.keyboard.press('Control+z');
+  await expect(section.getByRole('listitem')).toHaveCount(0);
+  await page.keyboard.press('Control+y');
+  await expect(section.getByRole('listitem')).toContainText('Send minutes');
+  await button(page,'Redo').click();
+  await expect(section.getByRole('listitem')).toContainText('Send signed minutes');
+  await button(page,'Redo').click();
+  await expect(section.getByRole('listitem')).toHaveCount(0);
 });
 
 test('every format keeps cards and unrelated edges clear in overview and Show all', async ({ page }) => {
@@ -1194,7 +1310,7 @@ test('hover drag opens a hidden branch, cancels safely and merges into a child',
   await page.clock.pauseAt(start + 60_000);
   await begin();
   await page.clock.fastForward(1000);
-  await expect(page.locator('.edit-hint')).toContainText('in 1s');
+  await expect(page.locator('.map-announcement.sr-only')).toContainText('in 1s');
   await moveTo(topic(page, 'roles'));
   await expect(ring).toHaveCount(0);
   await expect(topic(page, 'roles').locator('.branch-countdown')).toBeVisible();
@@ -1226,7 +1342,7 @@ test('hover drag opens a hidden branch, cancels safely and merges into a child',
   await page.mouse.up();
   await expect(stack).toHaveClass(/is-focus/);
   await expect(quiz).toHaveClass(/shape-detail/);
-  await expect(page.locator('.edit-hint')).toContainText('inside “React frontend”');
+  await expect(page.locator('.map-announcement.sr-only')).toContainText('inside “React frontend”');
   await button(page, '← Back').click();
   await expect(topic(page, 'project')).toBeVisible();
   await expect(quiz).toHaveCount(0);
@@ -1258,7 +1374,7 @@ test('hover drag carries roots and enforces maximum depth in reduced motion', as
     await page.mouse.down();
     await move(stack);
     await expect(stack.locator('.branch-countdown rect')).toHaveCSS('animation-name', 'none');
-    await expect(page.locator('.edit-hint')).toContainText('hold to open');
+    await expect(page.locator('.map-announcement.sr-only')).toContainText('hold to open');
     await expect(stack).toHaveClass(/is-focus/);
     await move(topic(page, id));
     await expect(topic(page, id)).toHaveClass(/drop-target/);
@@ -1270,7 +1386,7 @@ test('hover drag carries roots and enforces maximum depth in reduced motion', as
   await expect(page.locator('.shape-main')).toHaveCount(2);
   await merge('stack-react');
   await expect(delivery).toHaveClass(/shape-detail/);
-  await expect(page.locator('.edit-hint')).toContainText('inside “React frontend”');
+  await expect(page.locator('.map-announcement.sr-only')).toContainText('inside “React frontend”');
   await expect(page.locator('.react-flow__node').filter({ hasText: 'Handoff' })).toBeVisible();
 });
 
@@ -1528,4 +1644,24 @@ test('live canvas pans to both page edges and stays outline-free during editing'
   await expect(page.locator('.shape-main')).toHaveCount(1);
   await expect(topic(page, 'stack')).toHaveClass(/shape-point/);
   await expectNoHorizontalOverflow(page);
+});
+
+test('panning a new topic into the center switches previews at the same zoom', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await loadSample(page);
+  await topic(page,'roles').hover();
+  await page.mouse.wheel(0, -160);
+  await expect(topic(page,'roles-rikki')).toBeVisible();
+  const zoom = (await cameraView(page)).zoom;
+  const canvas = (await page.locator('.react-flow').boundingBox())!;
+  const target = await centerOf(topic(page,'data'));
+  const x = canvas.x + canvas.width * .15, y = canvas.y + 28;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + canvas.x + canvas.width / 2 - target.x,
+    y + canvas.y + canvas.height / 2 - target.y, { steps: 12 });
+  await page.mouse.up();
+  await expect(topic(page,'data-transcript')).toBeVisible();
+  await expect(topic(page,'roles-rikki')).toHaveCount(0);
+  expect((await cameraView(page)).zoom).toBeCloseTo(zoom, 3);
 });

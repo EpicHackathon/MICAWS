@@ -4,7 +4,7 @@ const key = 'micaws.liveTour.v1';
 const steps = [
   ['[data-shortcut="start"]', 'Start with your voice', 'Start Recording asks for microphone access. Speech language is detected automatically unless you choose one under Accessibility & language.'],
   ['[data-tool=transcript]', 'Prefer to type?', 'Open Transcript and select Type meeting text to add a thought without speaking. You can mix typed notes and recorded speech.'],
-  ['.focus-switch', 'Explore the mind map', 'Map only hides the tools while you explore. Press Escape to return. Click to explore a branch or double-click to edit a topic. Turn on Edit to rearrange topics.'],
+  ['.focus-switch', 'Explore the mind map', 'Map only hides the tools while you explore. Press Escape to return. Click to explore a branch or double-click to edit a topic. Hold and drag for one move, or choose Edit for several.'],
   ['[data-tool=tasks]', 'Keep track of next steps', 'Add your own action items or review the ones found in the discussion. Stop recording to finish processing your meeting.'],
   ['[data-tool=recording]', 'Keep your recording', 'Open Audio to download your recording before closing or refreshing this tab. Replay this tour anytime from Help.'],
 ] as const;

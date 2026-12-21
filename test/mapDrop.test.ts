@@ -14,3 +14,19 @@ test('insertion slots follow horizontal, vertical and angled sibling layouts', (
     assert.equal(slot(5), undefined, 'Distant empty canvas is available for detaching');
   }
 });
+
+test('approaching either side of an unequal gap selects one shared insertion bar', () => {
+  const row = [
+    { id: 'a', x: 0, y: 0, width: 60, height: 40 },
+    { id: 'b', x: 100, y: 0, width: 80, height: 40 },
+    { id: 'c', x: 220, y: 0, width: 60, height: 40 },
+  ];
+  const slot = (x: number) => nearestSlot(row, 'c', { x, y: 20 }, 1);
+  for (const x of [61, 79, 81, 99]) {
+    assert.equal(slot(x)?.x, 80);
+    assert.equal(slot(x)?.target, 'a');
+    assert.equal(slot(x)?.after, true);
+  }
+  assert.equal(slot(-2)?.x, -6);
+  assert.equal(slot(182)?.x, 186);
+});

@@ -52,9 +52,13 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
       void setViewport(to);
       return;
     }
-    const start = performance.now();
+    let start: number | undefined;
     destination.current = to;
     const tick = (now: number) => {
+      // Measurement can refine the destination before the first paint.
+      // Keep the original starting transform and clock for the entire flight.
+      start ??= now;
+      to = destination.current ?? to;
       const t = Math.min(1, Math.max(0, (now - start) / duration));
       // Smooth acceleration and braking. Interpolating the whole transform
       // together keeps every world point on a straight screen-space path.
@@ -90,6 +94,12 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
         if (!touches.length) return;
         const x = touches.reduce((sum,t) => sum + t.clientX, 0) / touches.length - box.left;
         const y = touches.reduce((sum,t) => sum + t.clientY, 0) / touches.length - box.top;
+        if (Math.abs(view.zoom - lastZoom.current) < .00001) {
+          if (view.zoom > baseline.current * 1.06) handlers.current.reveal({
+            x: (box.width / 2 - view.x) / view.zoom, y: (box.height / 2 - view.y) / view.zoom,
+          }, view.zoom / baseline.current);
+          return;
+        }
         zoomed({ x: (x - view.x) / view.zoom, y: (y - view.y) / view.zoom }, view);
       },
     };
@@ -113,11 +123,24 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
       zoomed({ x: (center.x - view.x) / view.zoom, y: (center.y - view.y) / view.zoom }, next);
       move(next, 150);
     }
+    function hover(event: PointerEvent) {
+      if (event.buttons || event.pointerType === 'touch' || destination.current ||
+          !(event.target as Element).closest('.react-flow__node')) return;
+      const view = getViewport();
+      if (view.zoom <= baseline.current * 1.06) return;
+      const box = canvas!.getBoundingClientRect();
+      handlers.current.reveal({
+        x: (event.clientX - box.left - view.x) / view.zoom,
+        y: (event.clientY - box.top - view.y) / view.zoom,
+      }, view.zoom / baseline.current);
+    }
+    canvas.addEventListener('pointermove', hover);
     canvas.addEventListener('click', controls, true);
     canvas.addEventListener('wheel', interrupt, { passive: true, capture: true });
     return () => {
       stop();
       camera.current = null;
+      canvas.removeEventListener('pointermove', hover);
       canvas.removeEventListener('click', controls, true);
       canvas.removeEventListener('wheel', interrupt, true);
     };
@@ -148,7 +171,8 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
     manual.current = false;
     const fit = getViewportForBounds(target, center.x * 2, center.y * 2, .1, 1, { left: '48px', right: '5%', y: '8%' });
     baseline.current = lastZoom.current = fit.zoom;
-    move(fit, !old ? 0 : navigation ? 480 : 250);
+    if (!navigation && destination.current) destination.current = fit;
+    else move(fit, !old ? 0 : navigation ? 560 : 250);
   }, [scene, content, width, height, panelOpen, viewportInitialized]);
   return <span hidden ref={marker}/>;
 }

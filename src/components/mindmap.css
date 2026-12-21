@@ -380,22 +380,6 @@
   outline: 2px solid var(--main-border);
   outline-offset: 4px;
 }
-.edit-hint {
-  max-width: min(60vw, 460px);
-  padding: 7px 14px;
-  border-radius: 10px;
-  background: var(--switch-active);
-  border: 1px solid var(--point-border);
-  color: var(--switch-text-active);
-  font: 500 0.78125rem system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  text-align: center;
-}
-.edit-paused {
-  margin-top: 3px;
-  font-size: 0.71875rem;
-  font-weight: 400;
-  color: var(--summary);
-}
 .edit-add {
   display: grid;
   gap: 4px;
@@ -501,7 +485,7 @@
 .map-controls button { min-height: 30px; }
 .mindmap:fullscreen { width: 100%; height: 100%; }
 .map-editor-scroll { overflow: auto; max-height: 38%; }
-.map-editor-scroll .edit-panel, .mindmap .edit-hint { max-width: 100%; width: 100%; }
+.map-editor-scroll .edit-panel { max-width: 100%; width: 100%; }
 .mindmap .react-flow__handle { pointer-events: none; }
 
 .mindmap .react-flow__node.branch-leaving, .mindmap .react-flow__edge.branch-leaving { opacity: 0; transition: opacity 220ms ease-out; }

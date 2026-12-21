@@ -3,6 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 
 const actions = {
   edit: ['Toggle Edit mode', 'E'],
+  undo: ['Undo', 'Ctrl+Z'],
+  redo: ['Redo', 'Ctrl+Shift+Z'],
   fit: ['Fit map', 'F'],
   all: ['Show all / Big picture', 'A'],
   tree: ['Tree view', '1'],
@@ -25,11 +27,14 @@ const storageKey = 'micaws.shortcuts.v1';
 
 function allowed(name: Action, key: string) {
   if (!key) return true;
+  if ((name === 'undo' || name === 'redo') && ['Ctrl+Z', 'Ctrl+Shift+Z'].includes(key)) return true;
   if (name === 'save') return ['Ctrl+Enter', 'Ctrl+Shift+Enter', 'Meta+Enter'].includes(key);
   return /^(Shift\+)?[A-Z0-9]$/.test(key) || ['?', '+', '-', 'Escape'].includes(key);
 }
 
 function displayKey(key: string) {
+  if (key === 'Ctrl+Z') return 'Ctrl/Cmd + Z';
+  if (key === 'Ctrl+Shift+Z') return 'Ctrl/Cmd + Shift + Z or Ctrl + Y';
   if (key === '?') return 'Shift + / (?)';
   if (key === '+') return '= or +';
   return key;
@@ -41,6 +46,10 @@ function readBindings(): { bindings: Bindings; disabled: Partial<Bindings> } {
     if (saved && saved.focus === undefined) {
       saved.focus = Object.values(saved).includes('D') ? '' : 'D';
       if (!saved.focus) saved.disabled = { ...saved.disabled, focus: 'D' };
+    }
+    if (saved) {
+      saved.undo ??= defaults.undo;
+      saved.redo ??= defaults.redo;
     }
     const used = new Set<string>();
     if (names.every(name => {
@@ -65,7 +74,10 @@ function readBindings(): { bindings: Bindings; disabled: Partial<Bindings> } {
 function keyName(event: KeyboardEvent) {
   if (event.altKey || event.getModifierState('AltGraph')) return '';
   if (event.ctrlKey || event.metaKey) {
-    if (event.key !== 'Enter' || (event.ctrlKey && event.metaKey)) return '';
+    if (event.ctrlKey && event.metaKey) return '';
+    if (event.key.toLowerCase() === 'z') return event.shiftKey ? 'Ctrl+Shift+Z' : 'Ctrl+Z';
+    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'y') return 'Ctrl+Shift+Z';
+    if (event.key !== 'Enter') return '';
     return (event.ctrlKey ? 'Ctrl+' : 'Meta+') + (event.shiftKey ? 'Shift+' : '') + 'Enter';
   }
   if (event.key === '=') return '+';

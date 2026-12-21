@@ -3,6 +3,7 @@ import React, { useRef, useState } from 'react';
 import type { MeetingState } from '../shared/meetingSchema';
 import type { MeetingSummary } from '../shared/summarySchema';
 import type { MeetingEditHandler, TranscriptSegment } from './meetingTypes';
+import { useMapHistory } from './useMapHistory';
 import MindMap from './MindMap';
 import TranscriptPanel, { type ReadingPreferences } from './TranscriptPanel.tsx';
 import { mockMeeting } from '../shared/mockMeeting.js';
@@ -106,9 +107,10 @@ export default function MeetingView({
   const state = showSample ? sampleState : liveState;
   // Hand edits from the map: the sample edits its copy; the live meeting goes through
   // the meeting processor so the AI keeps the edits on its next update.
-  const onEdit: MeetingEditHandler | undefined = showSample
-    ? edit => setSampleState(edit(sampleState))   // run now so a refused edit throws to the map
-    : onLiveEdit;
+  const liveHistory = useMapHistory(liveState, onLiveEdit);
+  const sampleHistory = useMapHistory(sampleState, edit => setSampleState(edit(sampleState)));
+  const history = showSample ? sampleHistory : liveHistory;
+  const onEdit = history.edit;
   const { nodes = [], edges = [], actionItems = [] } = state || {};
 
   const map = (
@@ -123,6 +125,7 @@ export default function MeetingView({
           )}
           {!showSample && mapTools}
           {focusSwitch}
+          {!nodes.length && history.available && history.buttons()}
         </div>
         {!nodes.length ? (
             // empty map box (same size as the map) with the message centered inside
@@ -131,7 +134,7 @@ export default function MeetingView({
             </div>
         ) : (
             <div className="mindmap-frame">
-                <MindMap key={showSample ? "sample" : "meeting"} nodes={nodes} edges={edges} outlineFailure={outlineFailure} live={!showSample} onEdit={onEdit}
+                <MindMap history={history} key={showSample ? "sample" : "meeting"} nodes={nodes} edges={edges} outlineFailure={outlineFailure} live={!showSample} onEdit={onEdit}
                   panelOpen={isLiveWorkspace ? !!activePanel : !transcriptHidden}
                   onSelectNode={onSelectNode
                     ? id => {

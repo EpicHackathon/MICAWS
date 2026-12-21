@@ -236,7 +236,6 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
 .live-shell .mindmap:fullscreen { background: radial-gradient(var(--color-border) 1px, transparent 1px) 0 0 / 20px 20px var(--color-bg); }
 .live-shell .mindmap:fullscreen .map-controls { max-height: 45%; }
 
-.live-shell .edit-hint { max-height: 18%; overflow: auto; flex-shrink: 0; }
 .live-shell .map-canvas { min-height: 0; min-width: 0; }
 .live-rail {
   align-self: center; max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: .25rem; padding: .3rem;
@@ -325,7 +324,6 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
   .live-shell[data-map-only=false] .canvas-workspace:has(.live-dock:not([hidden])) { min-height: 37rem; }
   .live-shell[data-map-only=false] .canvas-workspace:has(.mindmap):has(.live-dock:not([hidden])) { min-height: 44rem; }
   .live-shell .mindmap:not(:fullscreen) .map-controls { max-height: max(98px, 38%); }
-  .live-shell .edit-hint { max-height: 5rem; }
   .live-shell .map-editor-scroll { max-height: min(40%, max(9rem, calc(100% - 19rem))); }
   .live-shell .map-canvas { min-height: 7.5rem; }
 }
@@ -342,15 +340,31 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
   margin: 0; padding: .25rem .5rem; color: var(--color-heading); background: var(--color-bg-card);
 }
 .live-shell .mindmap:not(:fullscreen) { overflow: visible; }
+.mindmap .react-flow__node.shape-detail.zoom-detail { padding: 7.5px 19.5px; border-radius: 22px; }
+.mindmap .zoom-detail .detail-title { font-size: .609375rem; }
+.mindmap .zoom-detail .detail-summary { font-size: .5390625rem; }
+.mindmap .zoom-detail .more-count { font-size: .55rem; }
 .mindmap .zoom-level-0 { opacity: var(--peek-0, 1); }
 .mindmap .zoom-level-1 { opacity: var(--peek-1, 1); }
 .mindmap .zoom-level-2 { opacity: var(--peek-2, 1); }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-a11y-reducemotion=true]) .mindmap .zoom-detail {
+  html:not([data-a11y-reducemotion=true]) .mindmap .zoom-detail:not(.branch-leaving) {
     animation: reveal-detail 260ms ease-out; transition: opacity 120ms ease-out;
   }
-  html:not([data-a11y-reducemotion=true]) .mindmap .branch-arriving {
-    animation: reveal-detail 410ms ease-out;
+  html:not([data-a11y-reducemotion=true]) .mindmap .branch-arriving:not(.branch-leaving) {
+    animation: reveal-detail 390ms 120ms ease-out both;
+  }
+  html:not([data-a11y-reducemotion=true]) .mindmap .branch-focus {
+    animation: expand-topic 560ms cubic-bezier(.45,0,.55,1);
+    animation-composition: add;
+    transform-origin: center;
+  }
+  html:not([data-a11y-reducemotion=true]) .branch-focus .node-summary {
+    animation: reveal-detail 310ms 150ms ease-out both;
+  }
+  @keyframes expand-topic {
+    from { transform: scale(var(--from-width, 1), var(--from-height, 1)); }
+    to { transform: scale(1); }
   }
   @keyframes reveal-detail { from { opacity: 0; } }
 }
@@ -372,7 +386,7 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
 .live-shell .panel-heading { pointer-events: none; position: relative; z-index: 2; }
 .live-shell .panel-heading > * { pointer-events: auto; }
 .live-shell .map-controls { position: relative; z-index: 2; }
-.live-shell :is(.live-session,.live-rail,.live-dock,.transcript-resizer,.map-breadcrumb,.edit-hint,.map-editor-scroll) {
+.live-shell :is(.live-session,.live-rail,.live-dock,.transcript-resizer,.map-breadcrumb,.map-editor-scroll) {
   position: relative; z-index: 2;
 }
 
@@ -394,8 +408,8 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
 }
 
 /* Reserve both lower corners when the recording bar and rail are hidden. */
-.live-shell .mindmap:fullscreen :is(.edit-hint,.map-breadcrumb),
-.live-shell[data-map-only=true] .mindmap :is(.edit-hint,.map-breadcrumb) {
+.live-shell .mindmap:fullscreen :is(.map-breadcrumb),
+.live-shell[data-map-only=true] .mindmap :is(.map-breadcrumb) {
   margin-inline: 54px 62px; width: auto; max-width: none;
 }
 @container (max-width: 659px) {
@@ -404,4 +418,3 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
     margin-inline: 54px 62px;
   }
 }
-.live-shell .mindmap:fullscreen .edit-hint { max-height: 24dvh; }
