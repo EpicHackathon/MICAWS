@@ -106,10 +106,12 @@ test('recording hook and App handle permissions, transcription retries, processi
     await emit(audio.nodes[0], chunk);
     await emit(audio.nodes[0], { type: 'stopped' });
     await until(() => document.body.textContent.includes('Transcription temporarily unavailable'));
+    assert.match(document.querySelector('#help-session').textContent, /1 chunk · oldest/);
     assert.ok(document.body.textContent.includes('retrying automatically'));
     assert.equal(requests.length, 0);
     assert.equal(button('Process pending / retry'), undefined);   // no button: transcription retries by itself
     await until(() => document.body.textContent.includes('AI temporarily unavailable'));
+    assert.doesNotMatch(document.querySelector('#help-session').textContent, /Audio pending/);
     assert.equal(transcriptions[0].body.get('chunk_id'), transcriptions[1].body.get('chunk_id'));
     assert.deepEqual(requests[0].newSegments, [{ time: 0, speaker: null, text: 'We agreed to launch next week.' }]);
     assert.ok(document.querySelector('[aria-label="Transcript"]').textContent.includes('0:00'));   // times show as minutes:seconds
@@ -138,7 +140,9 @@ test('recording hook and App handle permissions, transcription retries, processi
     await emit(audio.nodes[2], chunk);
     await emit(audio.nodes[2], { type: 'stopped' });
     await until(() => typeof finishTranscription === 'function');
+    assert.match(document.querySelector('#help-session').textContent, /1 chunk · oldest/);
     await click('Reset session');
+    assert.equal(document.querySelector('#help-session').textContent, '');
     assert.equal(transcriptions.at(-1).signal.aborted, true);
     await act(async () => finishTranscription(Response.json([{ start: 2, end: 3, speaker: null, text: 'Late result' }])));
     assert.equal(document.querySelector('[aria-label="Transcript"]'), null);

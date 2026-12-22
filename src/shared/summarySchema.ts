@@ -18,6 +18,7 @@ delete summaryJsonSchema.$schema;
 
 export const summaryRequestSchema = z.strictObject({
   ...contextFields,
+  lockedIds: z.array(z.string()).optional(),
   segments: z.array(z.strictObject({
     time: z.number().nonnegative(), speaker: z.string().nullable(), text: z.string(),
   })),

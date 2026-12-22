@@ -1,4 +1,5 @@
 export type TranscriptionSegment = {
+  language?: string;
   text: string;
   start: number;
   end: number;

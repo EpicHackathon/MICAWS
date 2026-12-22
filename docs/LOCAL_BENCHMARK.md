@@ -1,5 +1,40 @@
 # Local live map benchmark
 
+## Browser recording replay
+
+On the same ThinkPad, a headless Edge session captured the first three synthetic English fixtures through a simulated microphone. It stopped after about 26 seconds. Both runs used automatic speech detection, Qwen3 0.6B and Lightweight processing. Times below are wall-clock seconds from a single run per version. Upload and map durations can overlap.
+
+| Measure | Original | Updated |
+| --- | ---: | ---: |
+| Captured WAV duration | 22.79 | 24.17 |
+| First 10-second transcription request | 37.95 | 7.40 |
+| Second 10-second request | 25.78 | 11.88 |
+| Final partial request | 17.03 | 8.45 |
+| First successful map response from recording start | 97.30 | 33.78 |
+| Final map response from recording start | 104.08 | 47.93 |
+| Summary request | 104.20 | 0.18 |
+| Recording start to summary response | 208.27 | 48.39 |
+| Stop to summary response | 182.41 | 22.40 |
+
+The original WhisperX run and direct faster-whisper replay used the same multilingual base model. The new decoder uses greedy search and language detection on the encoded window. The shorter original WAV ended before the last sentence of the suggestion. Both included the Friday decision, two assignments and Wednesday question. Only the original summary included an unrelated microphone follow-up copied from the old prompt. The local recap now selects excerpts. This is a small correctness check, with no claim of general speech accuracy or sustained real-time throughput. Paging, model residency and other applications affect the results.
+
+A separate standard Ollama request on the first passage failed validation after 98.33 seconds originally. The updated path returned the decision and task in 24.99 seconds using transcript recovery. This separate request is excluded from the replay totals.
+
+Two isolated 10-second uploads through Vite averaged 4.05 seconds with automatic detection and 4.41 seconds with English fixed, previously 10.07 and 5.99 seconds. Both settings returned the same English wording on these clips. These four requests ran sequentially without competing map inference. The Python process reported about 460 MiB of private committed memory after these uploads, versus about 1,178 MiB sampled during the original replay. These are snapshots at different stages, not peak memory measurements.
+
+### Reproduce on Windows
+
+Use the README live setup, Edge, FFmpeg and a local Ollama service with `qwen3:0.6b`. Run the transcription server on port 8000 and Vite on 127.0.0.1 port 5173 with mock mode off and a local transcription target. With no real meeting running, use PowerShell from the repository root.
+
+```powershell
+.\scripts\localSpeech.ps1
+node scripts/checkLocalRecording.mjs
+```
+
+The script uses a fresh browser profile, limits processing to six local requests and checks the final chunk, microphone release, visible map, assignments, recap, WAV link and playback. It prints timings and synthetic excerpts. A heavily loaded machine may miss the final question before Stop. Investigate that as a capture failure.
+
+## Earlier service-only benchmark
+
 **Use fixed English for English speech on this laptop.** The short test kept up with a small queue, but some passages took over 30 seconds to reach the map. Automatic language detection had little spare capacity.
 
 ## Measured on a ThinkPad T495s

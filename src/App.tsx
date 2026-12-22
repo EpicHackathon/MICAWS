@@ -30,8 +30,9 @@ type ResultsProps = {
   captureBusy: boolean;
   reading: ReadingPreferences;
   outputLanguage: string;
+  nonEnglishSpeech?: boolean;
   devMode?: boolean;
-  children?: (status: { isProcessing: boolean; resetMeeting: () => void }) => React.ReactNode;
+  children?: (status: { isProcessing: boolean; progress: string; resetMeeting: () => void }) => React.ReactNode;
   onSeek?: (seconds: number) => void;
   translations?: string[];
   translationLanguage?: string;
@@ -47,17 +48,24 @@ const languages = ['English', 'Spanish', 'French', 'German', 'Portuguese', 'Chin
  * MeetingResults component displays the derived state (Nodes, Edges, Actions) 
  * and controls for processing segments. It is now purely a display layer.
  */
-export function MeetingResults({ reading, outputLanguage, segments, isRecording, clearTranscript, onManualSegment, captureBusy, devMode = false, children, onSeek, translations, translationLanguage, transcriptTools, recordingPlayer, focusSwitch, headerTools }: ResultsProps) {
+export function MeetingResults({ reading, outputLanguage, nonEnglishSpeech, segments, isRecording, clearTranscript, onManualSegment, captureBusy, devMode = false, children, onSeek, translations, translationLanguage, transcriptTools, recordingPlayer, focusSwitch, headerTools }: ResultsProps) {
   // The hook handles state updates based on incoming segments
   const [viewVersion, setViewVersion] = useState(0);
   // True while someone edits the live mind map: AI map updates wait, recording continues.
   const [editingMap, setEditingMap] = useState(false);
   const [materials, setMaterials] = useState<MeetingMaterial[]>([]);
-  const processor = useMeetingProcessor(segments, isRecording, undefined, { paused: editingMap, materials, outputLanguage });
+  const processor = useMeetingProcessor(segments, isRecording, undefined, { paused: editingMap, materials, outputLanguage, nonEnglishSpeech });
   const { state, error, isProcessing, reset } = processor;
   // End-of-meeting summary: written once recording has stopped and the mind map has caught up.
   const summaryReady = !isRecording && !captureBusy && !isProcessing && !editingMap && processor.pendingCount === 0;
   const meetingSummary = useMeetingSummary(segments, state, summaryReady, processor.context);
+  const progress = isProcessing ? 'Updating map'
+    : processor.retryPaused ? 'Map needs retry'
+    : processor.pendingCount ? (editingMap ? 'Map paused for edits' : error ? 'Map retry pending' : 'Map update queued')
+    : !summaryReady ? ''
+    : meetingSummary.summary.status === 'loading' ? 'Writing summary'
+    : meetingSummary.summary.status === 'error' ? 'Summary failed'
+    : meetingSummary.summary.status === 'done' ? 'Summary ready' : '';
 
   function resetMeeting() {
     if (clearTranscript() !== false) {
@@ -70,7 +78,7 @@ export function MeetingResults({ reading, outputLanguage, segments, isRecording,
 
   return (
     <>
-      {children?.({ isProcessing, resetMeeting })}
+      {children?.({ isProcessing, progress, resetMeeting })}
 
       {error && <p role="alert" className="error-message">Error: {error} {processor.retryPaused && <button type="button" disabled={editingMap}
         onClick={processor.retryMap} aria-description="Process the pending transcript and map edits again.">Retry map</button>}</p>}
@@ -117,6 +125,7 @@ export default function App() {
   const [sampleBatch, setSampleBatch] = useState(0);
   const [sample, setSample] = useState<AnalyserNode>();
   const samplePlayer = useRef<HTMLAudioElement>(null);
+  const [nonEnglishSpeech, setNonEnglishSpeech] = useState(false);
   const [sourceLanguage, setSourceLanguage] = useState('auto');
   const [translationLanguage, setTranslationLanguage] = useState('');
   const translation = useTranslations(segments, translationLanguage);
@@ -126,6 +135,7 @@ export default function App() {
   const [devMode] = useState(() => new URLSearchParams(window.location.search).has('dev'));
   const microphone = useMicrophone((transcript, endSeconds) => {
     nextStart.current = Math.max(nextStart.current, endSeconds);
+    if (transcript.some(s => !['en', 'auto'].includes(s.language || sourceLanguage))) setNonEnglishSpeech(true);
     appendSegments(transcript.map(segment => ({
       time: segment.start,
       speaker: segment.speaker,
@@ -158,6 +168,7 @@ export default function App() {
     microphone.reset();
     nextStart.current = 0;
     setPassages([]);
+    setNonEnglishSpeech(false);
     setSampleBatch(0);
     stopPreview();
     return true;
@@ -166,7 +177,7 @@ export default function App() {
   return (
     <main className="app-container live-shell" data-map-only={mapOnly} data-busy={busy}>
       <ConnectorAudio analyser={isRecording ? microphone.analyser : sample}>
-      <MeetingResults headerTools={headerTools} reading={reading} outputLanguage={outputLanguage}
+      <MeetingResults nonEnglishSpeech={nonEnglishSpeech || undefined} headerTools={headerTools} reading={reading} outputLanguage={outputLanguage}
         segments={segments} 
         isRecording={isRecording} 
         clearTranscript={clearSession}
@@ -186,7 +197,7 @@ export default function App() {
         </>}
         onManualSegment={segment => appendSegments([{ ...segment, time: nextStart.current }])}
       >
-        {({ isProcessing, resetMeeting }) => (<>
+        {({ isProcessing, progress, resetMeeting }) => (<>
           <LiveHeader toolsRef={setHeaderTools} title={title} onTitle={setTitle} preferences={<>
             <div className="language-settings" id="help-language" tabIndex={-1}>
               <label>Speech language <select disabled={busy} value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}>
@@ -216,9 +227,7 @@ export default function App() {
               <p className="app-status" role="status"><span className={'status-dot' + (isRecording ? ' active' : '')} aria-hidden="true"/>
                 {{ idle: 'Ready to record', starting: 'Waiting for microphone permission…', recording: 'Live recording in progress…', transcribing: 'Finishing pending transcription…' }[microphone.status]}
               </p>
-              <div id="help-session" tabIndex={-1} role="status">
-                {isProcessing ? 'Updating your meeting…' : segments.length > 0 && `${segments.length} transcript ${segments.length === 1 ? 'segment' : 'segments'} captured`}
-              </div>
+              <ProcessingStatus queuedAt={microphone.queuedAt} progress={progress} lines={segments.length}/>
             </div>
             <div id="help-record" tabIndex={-1} className="control-panel">
               <button aria-description="Capture microphone audio for the live transcript." className="btn-primary" data-shortcut="start" onClick={startRecording} disabled={busy}>
@@ -236,6 +245,28 @@ export default function App() {
 
     </main>
   );
+}
+
+function ProcessingStatus({ queuedAt, progress, lines }: { queuedAt: number[]; progress: string; lines: number }) {
+  const timed = ['Updating map', 'Writing summary', 'Map update queued', 'Map retry pending'].includes(progress);
+  return <div id="help-session" tabIndex={-1} role="status">
+    {queuedAt.length > 0 && <div>Audio pending · {queuedAt.length} {queuedAt.length === 1 ? 'chunk' : 'chunks'} · oldest <Elapsed key={queuedAt[0]} since={queuedAt[0]}/></div>}
+    {progress ? <div>{progress}{timed && <> · <Elapsed key={progress}/></>}</div>
+      : lines > 0 && !queuedAt.length && `${lines} transcript ${lines === 1 ? 'segment' : 'segments'} captured`}
+  </div>;
+}
+
+// Only the clock rerenders each second. Announce stage changes, not ticks.
+function Elapsed({ since }: { since?: number }) {
+  const [start] = useState(() => since ?? performance.now());
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const update = () => setSeconds(Math.floor((performance.now() - start) / 1000));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [start]);
+  return <span role="timer" aria-live="off">{seconds}s</span>;
 }
 
 function RecordingMeter({ analyser }: { analyser?: AnalyserNode }) {

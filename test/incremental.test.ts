@@ -54,7 +54,7 @@ test('compact extraction retains source facts, rejects invented labels and prese
   assert.deepEqual(await replay.json(), previousState);
 });
 
-test('repeated topics attach canonical children and incomplete responses fail atomically', async t => {
+test('repeated topics attach canonical children and incomplete labels recover the whole batch from speech', async t => {
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async (_url, init) => {
     calls++;
@@ -67,7 +67,11 @@ test('repeated topics attach canonical children and incomplete responses fail at
   assert.equal(previousState.nodes[1].parentId, previousState.nodes[0].id);
   const before = structuredClone(previousState);
   const response = await send({ previousState, newSegments: Array.from({length:6}, (_,i) => segment('Launch update ' + i, i)) });
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 200);
+  const recovered = meetingSchema.parse(await response.json());
+  assert.deepEqual(recovered.nodes.slice(0, 2), before.nodes);
+  assert.deepEqual(recovered.nodes.slice(2).map(n => n.summary), Array.from({length:6}, (_,i) => 'Launch update ' + i));
+  assert.equal(recovered.nodes.at(-1)?.label, 'Launch update 5');
   assert.equal(calls, 3);
   assert.deepEqual(previousState, before);
   const idle = await send({ previousState, reassessment: true, periodicReview: true });

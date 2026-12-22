@@ -1,0 +1,5 @@
+# Minimal CPU recording service. No PyTorch, alignment or diarization.
+fastapi==0.115.0
+uvicorn==0.32.1
+python-multipart==0.0.34
+faster-whisper==1.2.1

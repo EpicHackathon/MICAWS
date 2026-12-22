@@ -27,7 +27,8 @@ export function createProcessingHandler(env: NodeJS.ProcessEnv) {
   let testing = false;
 
   async function models(): Promise<string[]> {
-    const r = await fetch(base + '/api/tags', { redirect: 'error', signal: AbortSignal.timeout(4000) });
+    // A busy CPU can take several seconds to page Ollama back in.
+    const r = await fetch(base + '/api/tags', { redirect: 'error', signal: AbortSignal.timeout(10000) });
     if (!r.ok) throw Error();
     const result = await r.json();
     if (!Array.isArray(result.models)) throw Error();

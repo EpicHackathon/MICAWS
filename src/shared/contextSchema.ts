@@ -6,6 +6,7 @@ const material = z.strictObject({
 }).refine(value => value.pages.reduce((total, page) => total + page.text.length, 0) <= 30000, 'Material exceeds 30,000 characters');
 export const contextFields = {
   materials: z.array(material).max(3).refine(items => items.reduce((total, item) => total + item.pages.reduce((n, p) => n + p.text.length, 0), 0) <= 60000, 'Materials exceed 60,000 characters').optional(),
+  nonEnglishSpeech: z.boolean().optional(),
   outputLanguage: z.string().min(1).max(60).optional(),
   deletedNodes: z.array(z.strictObject({ id: z.string(), label: z.string(), summary: z.string() })).max(5000).optional(),
   deletedTaskIds: z.array(z.string()).max(5000).optional(),

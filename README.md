@@ -79,7 +79,7 @@ In a live meeting, open **Extras → AI & Processing** or select the provider in
 
 ### Lightweight live maps with Ollama
 
-For an English meeting on a CPU laptop, install `qwen3:0.6b` with Ollama, start Ollama, then use these values in `.env.local` and restart Vite.
+For an English meeting on a CPU laptop, we recommend **Lightweight processing** in **AI & Processing**. To make this the server default, install `qwen3:0.6b` with Ollama, start Ollama, then use these values in `.env.local` and restart Vite.
 
 ```dotenv
 MEETING_MOCK=false
@@ -90,9 +90,9 @@ OLLAMA_INCREMENTAL=true
 
 Choose English for speech recognition under **Accessibility & language** to avoid detecting the language of every 10-second clip. The live map sends up to five new sentences at a time for topic labels. MICAWS keeps the original sentences as evidence and uses English commitment cues to identify likely tasks. Review those suggestions. Topic grouping is intentionally simple and can split related ideas or combine unrelated statements in one passage.
 
-Automatic five-minute checks process pending speech without rewriting the graph. Corrections, manual reassessments, attached materials and other output languages use the full Ollama map request, which can be slow on small machines. Summaries, translations and saved meetings retain their existing processing paths. Set `OLLAMA_INCREMENTAL=false` or remove the flag to restore full map generation.
+Automatic five-minute checks process pending speech without rewriting the graph. Corrections, manual reassessments, attached materials and other output languages use the full Ollama map request, which can be slow on small machines. If Ollama returns malformed topic labels, MICAWS uses transcript wording. Standard English appends also recover from invalid or unsupported maps using the original speech. Complex edits keep the previous map on failure. Ollama summaries reuse transcript excerpts and edited topics, with no extra generation. Questions raised may have been answered. Translated recaps rely on map accuracy. Set `OLLAMA_INCREMENTAL=false` or remove the flag to restore full map generation.
 
-For a repeatable local speed check see [the simultaneous WhisperX and Ollama benchmark](docs/LOCAL_BENCHMARK.md).
+For a repeatable local speed check see [the local recording and Ollama benchmarks](docs/LOCAL_BENCHMARK.md).
 
 ### Enable microphone transcription
 
@@ -101,11 +101,11 @@ Install Python 3.11 and FFmpeg. From the repository root, run the transcription 
 ```bash
 python3.11 -m venv .venv-whisperx
 source .venv-whisperx/bin/activate
-python -m pip install -r transcription/requirements.txt
+python -m pip install -r transcription/requirements-live.txt
 python -m uvicorn transcription.main:app --host 127.0.0.1 --port 8000
 ```
 
-Wait for **Application startup complete**, then allow microphone access in the live workspace. The first startup may download model files. The browser sends ten-second audio chunks to WhisperX and adds the returned speech segments to the transcript. [Live transcription guide and Windows setup](LIVE_TRANSCRIPTION.md)
+Wait for **Application startup complete**, then allow microphone access in the live workspace. The first startup may download model files. The browser sends ten-second audio chunks to the CPU decoder and flushes the remainder on Stop. The recording bar shows pending chunks, the age of the oldest upload, and map and summary progress. Timers show elapsed time. The default live installation uses faster-whisper directly with the multilingual base model. For an existing WhisperX environment, set `MICAWS_TRANSCRIPTION_ENGINE=whisperx` before starting Python to use the original pipeline. [Live transcription guide and Windows setup](LIVE_TRANSCRIPTION.md)
 
 ## Project structure
 
@@ -114,7 +114,7 @@ Wait for **Application startup complete**, then allow microphone access in the l
 | [`src/`](src/) | React 19 and TypeScript UI, React Flow and Dagre mind maps, browser audio, and shared Zod schemas |
 | [`api/`](api/) | Live endpoints for mind-map updates, summaries, and translation using Gemini or Ollama |
 | [`server/`](server/) | Node.js, Express, and TypeScript saved-meeting API, background worker, PostgreSQL schema, and optional S3-compatible recording storage |
-| [`transcription/`](transcription/) | Python FastAPI and WhisperX transcription service, plus optional Diart tooling |
+| [`transcription/`](transcription/) | FastAPI live decoder and optional WhisperX service, plus optional Diart tooling |
 | [`sdk/`](sdk/) | TypeScript client and iframe embedding helper for partner applications |
 | [`scripts/`](scripts/) | Saved-workspace demo and Windows transcription launcher |
 | [`test/`](test/) | Node and Python tests for the UI, audio processing, APIs, and saved meetings |
@@ -123,7 +123,7 @@ Wait for **Application startup complete**, then allow microphone access in the l
 
 Express serves the React build and saved API. The Node backend uses the `pg` driver to access PostgreSQL. The live routes also run in Express during Vite development.
 
-For self-hosting both screens at one address, set `ENABLE_LIVE_WORKSPACE=true` and point `TRANSCRIPTION_URL` at a reachable WhisperX service. Enable the live routes on a trusted network or behind access controls because they accept requests without a saved-workspace session.
+For self-hosting both screens at one address, set `ENABLE_LIVE_WORKSPACE=true` and point `TRANSCRIPTION_URL` at a reachable transcription service. Enable the live routes on a trusted network or behind access controls because they accept requests without a saved-workspace session.
 
 The saved workspace can run with PostgreSQL using Docker Compose or a separately managed database. Start with [`pilot.env.example`](pilot.env.example) and follow the [saved-workspace guide](docs/SAVED_WORKSPACE.md) for configuration, authentication, recording storage, and partner embedding. [Docker Compose configuration](compose.pilot.yaml)
 

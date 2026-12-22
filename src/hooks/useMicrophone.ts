@@ -13,6 +13,9 @@ export function useMicrophone(onTranscript: (segments: TranscriptionSegment[], e
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [recording, setRecording] = useState<{ url: string; duration: number } | null>(null);
   const [recordingEnd, setRecordingEnd] = useState(0);
+  // Chunks are uploaded in order. Keep only their arrival times, including
+  // the in-flight chunk through retries, never another copy of the audio.
+  const [queuedAt, setQueuedAt] = useState<number[]>([]);
   const callback = useRef(onTranscript);
   callback.current = onTranscript;
 
@@ -49,6 +52,8 @@ export function useMicrophone(onTranscript: (segments: TranscriptionSegment[], e
       startSeconds: Math.max(startSeconds, archive.current.duration), language,
       onAudioChunk: (samples, sampleRate, start) => {
         if (active.current !== session) return false;
+        const now = performance.now();
+        setQueuedAt(times => [...times, now]);
         try {
           archive.current.append(samples, sampleRate, start);
           setRecordingEnd(archive.current.duration);
@@ -64,7 +69,9 @@ export function useMicrophone(onTranscript: (segments: TranscriptionSegment[], e
       },
       onCaptureDone: () => { if (active.current === session) publishRecording(); },
       onTranscript: (transcript, endSeconds) => {
-        if (active.current === session) callback.current(transcript, endSeconds);
+        if (active.current !== session) return;
+        setQueuedAt(times => times.slice(1));
+        callback.current(transcript, endSeconds);
       },
       onStatus: nextStatus => {
         if (active.current !== session) return;
@@ -86,11 +93,13 @@ export function useMicrophone(onTranscript: (segments: TranscriptionSegment[], e
     archive.current = new RecordingArchive();
     setRecording(null);
     setRecordingEnd(0);
+    setQueuedAt([]);
     setStatus('idle');
     setError(null);
   }
 
   return {
+    queuedAt,
     analyser: active.current?.analyser,
     start, stop: () => active.current?.stop(), retry: () => active.current?.retry(),
     reset, status, error, recording, recordingEnd, hasRecording: recordingEnd > 0, audioRef,

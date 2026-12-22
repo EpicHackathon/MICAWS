@@ -35,7 +35,7 @@ export function liveRequest(path: string, input: unknown, signal: AbortSignal) {
 export async function processingRequest(action: 'status' | 'test', choice?: ProcessingChoice) {
   const response = await fetch('/api/ai', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, choice }), signal: AbortSignal.timeout(action === 'status' ? 8000 : 135000),
+    body: JSON.stringify({ action, choice }), signal: AbortSignal.timeout(action === 'status' ? 13000 : 140000),
     redirect: 'error',
   });
   const data = await response.json();

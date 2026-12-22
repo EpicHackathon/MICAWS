@@ -65,6 +65,7 @@ test('AI settings keep local processing until explicit consent and test only syn
   await provider.selectOption('ollama');
   await dialog.getByLabel('Ollama model').selectOption(model);
   await dialog.getByLabel('Lightweight processing').check();
+  await expect(dialog).toContainText('Recommended for English meetings on CPU');
   const run = button(page, 'Test performance');
   await run.focus();
   await expect(dialog.locator('.workspace-button-hint')).toBeVisible();
@@ -801,7 +802,11 @@ test('branch transition keeps the clicked topic anchored while the camera zooms'
     const viewport = document.querySelector('.react-flow__viewport')!;
     const measure = () => {
       const m = new DOMMatrix(getComputedStyle(viewport).transform);
-      return { x: m.e, y: m.f, zoom: m.a };
+      const opacity = (selector: string) => {
+        const node = viewport.querySelector('.react-flow__node' + selector);
+        return node ? Number(getComputedStyle(node).opacity) : -1;
+      };
+      return { x: m.e, y: m.f, zoom: m.a, outgoing: opacity('.branch-leaving'), incoming: opacity('.branch-arriving:not(.branch-leaving)') };
     };
     const frames = [measure()];
     const record = () => {
@@ -817,7 +822,9 @@ test('branch transition keeps the clicked topic anchored while the camera zooms'
   await stack.click();
   await expect(stack).toHaveClass(/is-focus/);
   await page.waitForTimeout(700);
-  const frames = JSON.parse((await page.locator('.react-flow__viewport').getAttribute('data-camera-samples'))!) as { x:number; y:number; zoom:number }[];
+  const frames = JSON.parse((await page.locator('.react-flow__viewport').getAttribute('data-camera-samples'))!) as { x:number; y:number; zoom:number; incoming:number; outgoing:number }[];
+  expect(frames.some(f => f.zoom !== frames[0].zoom && f.incoming > .1 && f.incoming < .9 &&
+    f.outgoing > .1 && f.outgoing < .9), 'Other branches and children crossfade during the camera flight').toBe(true);
   for (const axis of ['x','y','zoom'] as const) {
     const values = frames.map(f => f[axis]);
     const distance = Math.abs(values[0] - values.at(-1)!);
@@ -826,10 +833,22 @@ test('branch transition keeps the clicked topic anchored while the camera zooms'
   }
   expect(new Set(frames.map(f => f.zoom)).size).toBeGreaterThan(3);
   await expect(page.locator('.branch-leaving')).toHaveCount(0);
+  await expect(page.locator('.branch-arriving')).toHaveCount(0);
   await expect.poll(async () => {
     const end = await worldCenter();
     return Math.hypot(end.x - start.x, end.y - start.y);
   }, { message: 'Focusing must preserve the world-space center of the clicked topic' }).toBeLessThan(2);
+  // Descendants are already rendered in a focused branch. Their entry
+  // animation must start again when one becomes the new branch root.
+  await page.evaluate(() => {
+    document.addEventListener('animationstart', event => {
+      if (event.animationName === 'branch-crossfade' &&
+        (event.target as Element).matches('.react-flow__node[data-id="openai-whisper"]'))
+        document.body.dataset.nestedFade = 'yes';
+    });
+  });
+  await topic(page, 'stack-openai').click();
+  await expect(page.locator('body')).toHaveAttribute('data-nested-fade', 'yes');
 });
 
 test('manual action items can be created before the first topic and edited', async ({ page }) => {
@@ -1315,15 +1334,7 @@ test('connector pulses follow sample audio across layouts and respect motion set
   await expect(toggle).not.toBeChecked();
 });
 
-test('recording shortcuts respect microphone state and never capture while typing', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await loadSample(page);
-  const extras = page.locator('.live-extras summary');
-  await extras.click();
-  const player = await page.locator('.sample-audio audio').elementHandle();
-  await player!.press('Space');
-  await expect(page.locator('[data-pulse]').first()).toBeAttached();
-  await extras.click();
+async function installTestMicrophone(page: Page) {
   await page.evaluate(() => {
     const track = { stop() {}, addEventListener() {} };
     const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
@@ -1340,11 +1351,72 @@ test('recording shortcuts respect microphone state and never capture while typin
       AudioWorkletNode: class {
         port = { onmessage: null as null | ((event: { data: { type: string } }) => void), close() {},
           postMessage: () => this.port.onmessage?.({ data: { type: 'stopped' } }) };
-        connect() {}
+        connect() {
+          window.addEventListener('test-audio', () => {
+            for (const startSample of [0, 16000]) {
+              const data = { type: 'chunk', startSample, samples: new Float32Array(16000), sampleRate: 16000 };
+              this.port.onmessage?.({ data });
+            }
+          }, { once: true });
+        }
         disconnect() {}
       }
     });
   });
+}
+
+test('recording progress tracks queue age, map generation and summary after stop', async ({ page }, testInfo) => {
+  await installTestMicrophone(page);
+  function gate() {
+    let release!: () => void;
+    const promise = new Promise<void>(resolve => { release = resolve; });
+    return { promise, resolve: release };
+  }
+  const audio = gate(), map = gate(), summary = gate();
+  let sent = 0;
+  await page.route('**/api/transcribe', async route => {
+    await audio.promise;
+    await route.fulfill({ json: sent++ ? [] : [{ start: 0, end: 1, text: 'Revisar el proyecto.', speaker: null, language: 'es' }] });
+  });
+  await page.route('**/api/process', async route => {
+    await map.promise;
+    expect(route.request().postDataJSON()).toMatchObject({ nonEnglishSpeech: true, outputLanguage: 'English' });
+    await route.fulfill({ json: mockMeeting });
+  });
+  await page.route('**/api/summary', async route => {
+    await summary.promise;
+    expect(route.request().postDataJSON()).toMatchObject({ nonEnglishSpeech: true, outputLanguage: 'English' });
+    await route.fulfill({ json: { overview: 'Review the project.', keyPoints: [], nextTime: [] } });
+  });
+  await button(page, 'Start Recording').click();
+  const stop = button(page, 'Stop & Process Stream'), status = page.locator('#help-session');
+  await expect(stop).toBeEnabled();
+  await page.evaluate(() => { window.dispatchEvent(new Event('test-audio')); });
+  await expect(status).toContainText(/2 chunks · oldest [1-9]\d*s/);
+  await page.locator('.live-session').screenshot({ path: testInfo.outputPath('queue.png') });
+  await expect(stop).toBeInViewport();
+  await stop.click();
+  await expect(status).toContainText('2 chunks');
+  await expect(status).toBeInViewport();
+  audio.resolve();
+  await expect(status).toHaveText(/^Updating map · \d+s$/);
+  map.resolve();
+  await expect(status).toHaveText(/Writing summary · \d+s/);
+  summary.resolve();
+  await expect(status).toHaveText('Summary ready');
+  await expect(status.getByRole('timer')).toHaveCount(0);
+});
+
+test('recording shortcuts respect microphone state and never capture while typing', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  const extras = page.locator('.live-extras summary');
+  await extras.click();
+  const player = await page.locator('.sample-audio audio').elementHandle();
+  await player!.press('Space');
+  await expect(page.locator('[data-pulse]').first()).toBeAttached();
+  await extras.click();
+  await installTestMicrophone(page);
   const start = button(page, 'Start Recording'), stop = button(page, 'Stop & Process Stream');
   await page.evaluate(() => document.body.setAttribute('data-muted', ''));
   await button(page, 'Actions').click();

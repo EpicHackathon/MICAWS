@@ -38,7 +38,7 @@ function commitment(text: string) {
 }
 
 export function canIncrement(request: MeetingRequest) {
-  return !request.corrections?.length && !request.materials?.length &&
+  return !request.nonEnglishSpeech && !request.corrections?.length && !request.materials?.length &&
     (!request.outputLanguage || request.outputLanguage === 'English') &&
     (!request.reassessment || request.periodicReview === true);
 }
@@ -50,7 +50,48 @@ function passages(segments: MeetingRequest['newSegments']) {
   ).filter(p => p.text);
 }
 
-export async function updateIncrementally(request: MeetingRequest, env: NodeJS.ProcessEnv) {
+// A tiny model can return a structurally valid placeholder instead of reading
+// the speech. Only trust an ordinary append when the new facts and commitments
+// can be traced back to this batch. Reviews and translations have different rules.
+export function coversSpeech(request: MeetingRequest, candidate: MeetingState) {
+  const prior = new Map(request.previousState.nodes.map(node => [node.id, node.summary]));
+  const priorTasks = new Set(request.previousState.actionItems.map(task => task.id));
+  const facts = new Set<string>(), tasks = new Set<string>();
+  const lines = passages(request.newSegments);
+  for (const { text, speaker } of lines) {
+    for (const quote of [text, speaker ? speaker + ': ' + text : text]) {
+      facts.add(quote);
+      if (commitment(text)) tasks.add(quote);
+    }
+  }
+  const summaries = new Set(candidate.nodes.map(node => node.summary));
+  const assigned = new Set(candidate.actionItems.map(task => task.text));
+  return candidate.nodes.every(n => prior.get(n.id) === n.summary || facts.has(n.summary))
+    && candidate.actionItems.every(t => priorTasks.has(t.id) || tasks.has(t.text))
+    && lines.every(({text, speaker}) => {
+      const quote = speaker ? speaker + ': ' + text : text;
+      return (summaries.has(text) || summaries.has(quote))
+        && (!commitment(text) || assigned.has(text) || assigned.has(quote));
+    });
+}
+
+// A missing provider is an error. A malformed keyword list can safely be
+// discarded as a whole: every sentence has its own verbatim fallback title.
+async function extractTopics(sentences: string[], env: NodeJS.ProcessEnv) {
+  const schema = z.strictObject({ topics: z.array(tag).length(sentences.length) });
+  const format = z.toJSONSchema(schema, { target: 'draft-7' });
+  delete format.$schema;
+  const raw = await generateWithOllama({
+    env, systemInstruction: instruction, schema: format, compact: true, input: { sentences },
+  });
+  try {
+    return schema.parse(JSON.parse(raw)).topics;
+  } catch {
+    return [];
+  }
+}
+
+export async function updateIncrementally(request: MeetingRequest, env: NodeJS.ProcessEnv, sourceOnly = false) {
   const { previousState } = request;
   const state: MeetingState = {
     nodes: [...previousState.nodes], edges: [...previousState.edges], actionItems: [...previousState.actionItems],
@@ -70,20 +111,13 @@ export async function updateIncrementally(request: MeetingRequest, env: NodeJS.P
     while (batch.length > 1 && batch.reduce((n, p) => n + p.text.length, 0) > 750) batch.pop();
     start += batch.length;
     const roots = state.nodes.filter(n => !n.parentId);
-    const schema = z.strictObject({ topics: z.array(tag).length(batch.length) });
-    const format = z.toJSONSchema(schema, { target: 'draft-7' });
-    delete format.$schema;
-    const raw = await generateWithOllama({
-      env, systemInstruction: instruction, schema: format, compact: true,
-      input: { sentences: batch.map(p => p.text.slice(0, 750)) },
-    });
-    const { topics } = schema.parse(JSON.parse(raw));
+    const topics = sourceOnly ? [] : await extractTopics(batch.map(p => p.text.slice(0, 750)), env);
     for (const [i, { text, speaker, time, group }] of batch.entries()) {
       const summary = speaker ? speaker + ': ' + text : text;
       const nodeId = id('fact', JSON.stringify([time, speaker, text]));
       if (known.has(nodeId) || seen.has(key(summary)) || removed.has(nodeId)) continue;
       const words = new Set(tokens(text));
-      const label = sourceLabel(text, topics[i]);
+      const label = topics[i] ? sourceLabel(text, topics[i]) : headline(text);
       if (deleted.has(key(label))) continue;
       // Reuse exact subjects first, then a unique subject mentioned verbatim.
       const open = roots.filter(n => (childCounts.get(n.id) ?? 0) < 4);

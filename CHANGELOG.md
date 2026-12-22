@@ -2,6 +2,8 @@
 
 ## Unpushed
 
+- Reduced recording memory use, added queue and processing timers, improved Ollama map recovery and replaced local summary generation with grounded excerpts. Topic navigation now crossfades branches during the camera move.
+
 - Integrated map controls into the live header. Hover previews stay open until you hover another branch, click the background or press Escape. Zooming and panning no longer reveal children.
 - Fixed fullscreen deletion and require a fresh confirmation if the selected branch changes while the dialog is open.
 

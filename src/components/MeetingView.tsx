@@ -203,7 +203,7 @@ export default function MeetingView({
           )}
           {summary.data.nextTime?.length > 0 && (
             <>
-              <h3 className="summary-next-title">For next time</h3>
+              <h3 className="summary-next-title">{summary.data.nextTime.every(point => /[?？؟]$/u.test(point)) ? 'Questions raised' : 'For next time'}</h3>
               <ul className="summary-points summary-next">{summary.data.nextTime.map((point, index) => <li key={index}>{point}</li>)}</ul>
             </>
           )}

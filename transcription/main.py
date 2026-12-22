@@ -1,5 +1,7 @@
 import logging
 import math
+import os
+from importlib.metadata import version
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,16 +9,25 @@ from tempfile import TemporaryDirectory
 from typing import Annotated
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from transcription.whisperx.transcription import Transcriber
-from whisperx.utils import LANGUAGES
 
 logger = logging.getLogger("uvicorn.error")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Loading WhisperX; the first startup downloads model files. Wait for Application startup complete before recording.")
-    app.state.transcriber = Transcriber()
+    engine = os.getenv("MICAWS_TRANSCRIPTION_ENGINE")
+    if not engine:
+        # Existing WhisperX environments may predate per-window language detection.
+        engine = "faster-whisper" if tuple(map(int, version("faster-whisper").split(".")[:2])) >= (1, 2) else "whisperx"
+    logger.info("Loading %s. Wait for Application startup complete before recording.", engine)
+    if engine == "faster-whisper":
+        from transcription.live_decoder import LiveDecoder
+        app.state.transcriber = LiveDecoder()
+    elif engine == "whisperx":
+        from transcription.whisperx.transcription import Transcriber
+        app.state.transcriber = Transcriber()
+    else:
+        raise ValueError("MICAWS_TRANSCRIPTION_ENGINE must be faster-whisper or whisperx")
     try:
         yield
     finally:
@@ -41,7 +52,7 @@ def transcribe_audio(
 ) -> list[dict]:
     if not chunk_id.strip() or not math.isfinite(start_seconds) or start_seconds < 0:
         raise HTTPException(400, "Provide a chunk ID and a finite, nonnegative start time.")
-    if language != "auto" and language not in LANGUAGES:
+    if language != "auto" and language not in request.app.state.transcriber.languages:
         raise HTTPException(400, "Unsupported source language. Choose automatic detection or a supported Whisper language.")
     try:
         with TemporaryDirectory(prefix="micaws-") as directory:

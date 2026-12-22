@@ -8,6 +8,8 @@ from whisperx.utils import LANGUAGES
 
 
 class Transcriber:
+    languages = LANGUAGES
+
     def __init__(self, model_name: str = "base", language: str = "auto"):
         if shutil.which("ffmpeg") is None:
             raise RuntimeError(
@@ -78,6 +80,7 @@ class Transcriber:
                     "start": round(start_seconds + float(segment["start"]), 3),
                     "end": round(start_seconds + float(segment["end"]), 3),
                     "speaker": None,
+                    "language": result.get("language") or language,
                     "text": text,
                 }
             )

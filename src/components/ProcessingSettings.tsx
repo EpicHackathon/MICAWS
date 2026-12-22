@@ -121,7 +121,7 @@ export default function ProcessingSettings({ trigger }: { trigger: React.RefObje
             {!valid && !loading && <p>Start Ollama and install a text model on the host, then refresh.</p>}
             <label className="processing-toggle"><input type="checkbox" checked={incremental}
               onChange={e => { setIncremental(e.target.checked); setResult(''); }}/>Lightweight processing</label>
-            <p>Use short prompts for English map updates. Reviews, documents and translations still use the full model.</p>
+            <p>Recommended for English meetings on CPU. Short prompts speed up live map updates. Reviews, documents and translations still use the full model.</p>
             <div className="processing-test">
               <button type="button" disabled={!valid} aria-description="Time one synthetic map update with this Ollama model. No meeting data is used." onClick={benchmark}>{testing ? 'Testing…' : 'Test performance'}</button>
               <p role="status">{result || 'One synthetic map update. Excludes transcription and other meeting activity.'}</p>

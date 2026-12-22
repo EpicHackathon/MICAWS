@@ -18,7 +18,6 @@ test('only installed models are offered, and local tests ignore meeting input an
   const messages: string[] = [];
   const replies = [
     { topics: ['Launch', 'Budget'] }, { topics: ['Planning'] },
-    { overview: 'Discussed the launch.', keyPoints: [], nextTime: [] },
     { translations: ['Hola'] }, { heard: '', replacement: '' },
   ];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
@@ -53,7 +52,8 @@ test('only installed models are offered, and local tests ignore meeting input an
     const response = await send(handler, action, choice, input);
     assert.equal(response.status, 200, action + ' ' + await response.text());
   }
-  assert.equal(messages.length, 5);
+  // The local recap uses source excerpts without requesting another completion.
+  assert.equal(messages.length, 4);
   assert.equal(env.AI_PROVIDER, 'gemini');
 });
 

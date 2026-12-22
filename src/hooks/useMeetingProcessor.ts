@@ -2,7 +2,7 @@ import { diffMapItems } from '../shared/mapEdits.js';
 import type { MeetingState } from '../shared/meetingSchema.js';
 import type { MeetingRequest } from '../shared/meetingSchema.js';
 type TranscriptSegment = MeetingRequest['newSegments'][number];
-type ProcessorOptions = { paused?: boolean; materials?: NonNullable<MeetingRequest['materials']>; outputLanguage?: string };
+type ProcessorOptions = { nonEnglishSpeech?: boolean; paused?: boolean; materials?: NonNullable<MeetingRequest['materials']>; outputLanguage?: string };
 type InternalMeeting = {
   state: MeetingState; cursor: number; request: AbortController | null;
   corrected: Map<number, string>; editableSummaries: Set<string>; editRevision: number; processedRevision: number; failures: number;
@@ -84,13 +84,13 @@ export function selectHistoricalContext(segments: TranscriptSegment[], endIndex:
 
 // paused: while someone is editing the map, hold AI map updates. Recording and the transcript
 // keep going; when paused turns off, everything said in the meantime is processed at once.
-export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: boolean, intervalMs = 10_000, { paused = false, materials = [], outputLanguage = 'English' }: ProcessorOptions = {}) {
+export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: boolean, intervalMs = 10_000, { paused = false, materials = [], nonEnglishSpeech, outputLanguage = 'English' }: ProcessorOptions = {}) {
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<MeetingState>(emptyMeetingState);
   const [error, setError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const meeting = useRef(freshMeeting());
-  const latest = useRef({ segments, isRecording, paused, materials, outputLanguage });
+  const latest = useRef({ segments, isRecording, paused, materials, outputLanguage, nonEnglishSpeech });
   const contextKey = JSON.stringify({ materials, outputLanguage });
   const previousContext = useRef(contextKey);
 
@@ -106,7 +106,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
     for (const i of changedIndices) {
       if (i < current.cursor && !current.corrected.has(i)) current.corrected.set(i, previous[i].text);
     }
-    latest.current = { segments, isRecording, paused, materials, outputLanguage };
+    latest.current = { segments, isRecording, paused, materials, outputLanguage, nonEnglishSpeech };
     if (changedIndices.length || previousContext.current !== contextKey) {
       previousContext.current = contextKey;
       const current = meeting.current;
@@ -169,6 +169,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
           periodicReview: reassessment && !current.dirty,
           materials: latest.current.materials,
           outputLanguage: latest.current.outputLanguage,
+          nonEnglishSpeech: latest.current.nonEnglishSpeech,
           deletedNodes: [...current.deletedNodes.values()],
           deletedTaskIds: [...current.deletedTaskIds],
           lockedTaskIds: [...current.lockedTaskIds],
@@ -303,5 +304,5 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
     void processPending();
   }
   return { retryMap, retryPaused: meeting.current.blocked, setSummaryEditable, editableSummaries: meeting.current.editableSummaries, editRevision: meeting.current.editRevision, processedRevision: meeting.current.processedRevision, state, isProcessing, error, processPending, reset, applyEdit, pendingCount,
-    context: { materials, outputLanguage, deletedNodes: [...meeting.current.deletedNodes.values()], deletedTaskIds: [...meeting.current.deletedTaskIds], lockedTaskIds: [...meeting.current.lockedTaskIds] } };
+    context: { materials, outputLanguage, nonEnglishSpeech, lockedIds: [...meeting.current.locked], deletedNodes: [...meeting.current.deletedNodes.values()], deletedTaskIds: [...meeting.current.deletedTaskIds], lockedTaskIds: [...meeting.current.lockedTaskIds] } };
 }

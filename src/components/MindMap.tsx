@@ -704,7 +704,7 @@ export default function MindMap({
     });
     const path = routed.map((p,i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
     const turns = junctions.get(edge.source);
-    return { ...edge, type: 'routed', className: focusId ? 'branch-arriving' : revealClass(edge.source),
+    return { ...edge, type: 'routed', className: focusId && leaving ? 'branch-arriving' : revealClass(edge.source),
       data: { path, points: routed, turns, sourceSize: size.get(edge.source), targetSize: size.get(edge.target) } };
   });
 
@@ -1009,7 +1009,7 @@ export default function MindMap({
           <rect width="100%" height="100%" rx={level === 'main' ? 6 : 16} pathLength="1" vectorEffect="non-scaling-stroke" />
         </svg>
       </> : label },
-      className: (focusId && isFocus && leaving ? 'branch-focus ' : focusId && !isFocus ? 'branch-arriving ' : revealClass(node.parentId))
+      className: (focusId && isFocus && leaving ? 'branch-focus ' : focusId && leaving && !isFocus ? 'branch-arriving ' : revealClass(node.parentId))
         + (failed?.id === node.id ? 'edit-failed failure-' + failed.sequence % 2 + ' ' : '') + `shape-${level}${isFocus ? ' is-focus' : ''}${hasUnread ? ' has-unread' : ''}${clickable && level === 'detail' ? ' has-kids' : ''}`
         + `${drop?.kind === 'nest' && node.id === drop.target ? ' drop-target' : ''}${node.id === selectedEdit ? ' edit-selected' : ''}`,   // <- picks the shape
       selected: node.id === selectedNodeId,                         // Micah: highlight the box shown in the details panel
@@ -1079,9 +1079,9 @@ export default function MindMap({
           const keep = branch(node.id);
           setLeaving({
             nodes: flowNodes.filter(n => !keep.has(n.id)).map(n => ({
-              ...n, className: n.className + ' branch-leaving', draggable: false, focusable: false,
+              ...n, className: n.className + ' branch-leaving zoom-outgoing', draggable: false, focusable: false,
             })),
-            edges: drawnEdges.filter(e => !keep.has(e.source) || !keep.has(e.target)).map(e => ({ ...e, className: 'branch-leaving' })),
+            edges: drawnEdges.filter(e => !keep.has(e.source) || !keep.has(e.target)).map(e => ({ ...e, className: 'branch-leaving zoom-outgoing' })),
           });
         }
       }
