@@ -1426,6 +1426,10 @@ test('welcome page leads to a one-time live tour and preserves demo tools', asyn
   await expect(button(page, 'Load sample meeting')).toBeVisible();
   await expect(tour).toHaveCount(0);
   await page.locator('.workspace-help > summary').press('Enter');
+  const localMapHelp = page.locator('.help-topics details').filter({ hasText: 'Lightweight local maps' });
+  await localMapHelp.locator('summary').press('Enter');
+  await expect(localMapHelp.locator('p')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await button(page, 'Take the tour').click();
   await expect(tour).toBeVisible();
   await page.keyboard.press('Escape');

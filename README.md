@@ -68,6 +68,23 @@ To process your own meeting text, set `MEETING_MOCK=false` and configure a provi
 
 Restart Vite after changing `.env.local`. The selected provider receives meeting text and extracted text from attached documents when processing them. Keep API keys out of Git and browser-side `VITE_` variables.
 
+### Lightweight live maps with Ollama
+
+For an English meeting on a CPU laptop, install `qwen3:0.6b` with Ollama, start Ollama, then use these values in `.env.local` and restart Vite.
+
+```dotenv
+MEETING_MOCK=false
+AI_PROVIDER=ollama
+OLLAMA_MODEL=qwen3:0.6b
+OLLAMA_INCREMENTAL=true
+```
+
+Choose English for speech recognition under **Accessibility & language** to avoid detecting the language of every 10-second clip. The live map sends up to five new sentences at a time for topic labels. MICAWS keeps the original sentences as evidence and uses English commitment cues to identify likely tasks. Review those suggestions. Topic grouping is intentionally simple and can split related ideas or combine unrelated statements in one passage.
+
+Automatic five-minute checks process pending speech without rewriting the graph. Corrections, manual reassessments, attached materials and other output languages use the full Ollama map request, which can be slow on small machines. Summaries, translations and saved meetings retain their existing processing paths. Set `OLLAMA_INCREMENTAL=false` or remove the flag to restore full map generation.
+
+For a repeatable local speed check see [the simultaneous WhisperX and Ollama benchmark](docs/LOCAL_BENCHMARK.md).
+
 ### Enable microphone transcription
 
 Install Python 3.11 and FFmpeg. From the repository root, run the transcription service in a second terminal. On Linux, macOS, or WSL:

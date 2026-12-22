@@ -2,6 +2,8 @@
 
 ## Unpushed
 
+- Added an optional lightweight Ollama mode for live English maps, with a local speech and mapping benchmark.
+
 - Zoom between topics with fading previews. Hover or pan to explore smaller children, hold to move one topic, or double-click to edit. Each gap has one insertion bar. Undo and Redo cover map changes and manual action items from the toolbar or keyboard. Help now carries the editing instructions.
 
 - Live and saved maps ease into branches and reveal nearby children as you zoom. Double-click a topic with editing access to edit it directly. Dragging that topic keeps Edit mode on. Panels scale the view proportionally and preserve your place. The canvas stays free of outlines while buttons and topics retain focus indicators.

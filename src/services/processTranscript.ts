@@ -20,6 +20,7 @@ export async function processTranscript(
     ...(options.lockedIds?.length ? { lockedIds: options.lockedIds } : {}),
     ...(options.historicalContext ? { historicalContext: options.historicalContext } : {}),
     ...(options.reassessment ? { reassessment: true } : {}),
+    ...(options.periodicReview ? { periodicReview: true } : {}),
   });
   if (!input.success) throw Object.assign(new Error('Invalid transcript or meeting state. Check the segment format.'), { retryable: false });
   if (!newSegments.some(segment => segment.text.trim()) && !input.data.reassessment) {

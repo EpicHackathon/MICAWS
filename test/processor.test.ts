@@ -368,6 +368,7 @@ test('scheduled review sends bounded history even when no new transcript is pend
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[1].newSegments, []);
   assert.equal(calls[1].reassessment, true);
+  assert.equal(calls[1].periodicReview, true);
   assert.ok(calls[1].historicalContext.length <= 16);
   assert.equal(calls[1].historicalContext[0].time, 0);
   assert.equal(calls[1].historicalContext.at(-1).time, 230);

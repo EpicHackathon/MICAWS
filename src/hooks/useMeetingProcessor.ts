@@ -166,6 +166,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
           })) }),
           historicalContext,
           reassessment,
+          periodicReview: reassessment && !current.dirty,
           materials: latest.current.materials,
           outputLanguage: latest.current.outputLanguage,
           deletedNodes: [...current.deletedNodes.values()],

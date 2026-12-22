@@ -1,5 +1,5 @@
 // Ollama runs on the developer's computer; no cloud key or per-request quota.
-export async function generateWithOllama({ input, env, systemInstruction, schema }: { input: unknown; env: NodeJS.ProcessEnv; systemInstruction: string; schema: object }) {
+export async function generateWithOllama({ input, env, systemInstruction, schema, compact = false }: { input: unknown; env: NodeJS.ProcessEnv; systemInstruction: string; schema: object; compact?: boolean }) {
   const baseUrl = (env.OLLAMA_URL?.trim() || 'http://127.0.0.1:11434').replace(/\/$/, '');
   const response = await fetch(`${baseUrl}/api/chat`, {
     method: 'POST',
@@ -12,6 +12,7 @@ export async function generateWithOllama({ input, env, systemInstruction, schema
         { role: 'user', content: JSON.stringify(input) },
       ],
       format: schema,
+      ...(compact && { think: false, options: { num_ctx: 2048, num_thread: 2, num_predict: 96, temperature: 0 } }),
       stream: false,
     }),
   });
