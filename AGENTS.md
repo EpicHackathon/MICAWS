@@ -15,3 +15,14 @@
 - Review README on every change and update it alongside affected behavior, controls, setup or workflows.
 - Keep one user-facing CHANGELOG.md entry per push, grouping local changes under Unpushed. Before an authorized push, review the complete outgoing range, finalize that section with the date and branch, and include it in the push. Do not push solely to publish documentation.
 - Review every feature from the user's perspective. Check what people will think each control does, whether they can see its current state, and how they can undo or recover from an action. Verify those expectations in context.
+
+## Selective delegation
+
+Use the project roles in `.codex/agents/` selectively when complexity warrants a separate investigation or review. Keep straightforward tasks with the main agent. Give each role a bounded question and scope.
+
+- `feature_investigator` traces behavior, affected interactions and open decisions before changes.
+- `ui_accessibility_reviewer` checks controls, layout, accessibility, hints and recovery.
+- `regression_test_investigator` maps coverage and recommends checks. Assign test implementation explicitly with file ownership.
+- `independent_change_reviewer` reviews the complete proposed diff and guidance before sign-off.
+
+The main agent integrates work, resolves findings, asks the user about ambiguities, performs final verification and handles commits. Keep the user's scope, privacy and quota restrictions in every assignment.

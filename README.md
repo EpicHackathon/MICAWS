@@ -171,6 +171,10 @@ retries use structural JSON comparisons to avoid PostgreSQL key-order conflicts.
 Generated results still undergo strict local validation of citations, bounds,
 and protected edits. Provider request allowances are not dollar spending limits.
 
+## Project roles for Codex
+
+MICAWS includes four optional roles in [`.codex/agents/`](.codex/agents/). Use `feature_investigator` to trace an interaction, `ui_accessibility_reviewer` to review the experience, `regression_test_investigator` to check coverage and `independent_change_reviewer` to review the final diff. The test investigator edits tests only when explicitly assigned. The main agent owns integration, decisions and final verification. See [AGENTS.md](AGENTS.md) for the project workflow.
+
 ## Push history
 
 See [CHANGELOG.md](CHANGELOG.md) for user-facing notes grouped by push. Collect changes under **Unpushed** and finalize that section with the date and branch before pushing. Use separate entries for multiple pushes on the same day.
