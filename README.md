@@ -49,9 +49,9 @@ During live recording, microphone activity sends pulses along the visible connec
 
 The live workspace opens on a full-page mind map. Select **Untitled meeting** to rename the current session. Resetting or reloading clears the name. Select a tool on the right (along the bottom on phones) to open its panel. Select it again to close it. **Transcript** includes typed input and corrections, **Summary** shows highlights after processing, **Actions** holds tasks, **Materials** accepts documents, and **Audio** provides playback and WAV download. The sample map has its own tasks and no generated summary.
 
-Use **Start Recording** at the bottom. The timer measures this capture and the level meter shows microphone activity when available. **Stop** finishes capture and processes the remaining audio. **Map only** hides the surrounding tools while preserving the active recording controls. Exit with the visible button or Escape after closing any editor. Double-click any live topic to open its editor beside it when space permits, in a dock for tighter layouts, or in a bottom sheet on phones. On phones, opening a tool temporarily hides the editor. Close the tool to return to the draft.
+Use **Start Recording** at the bottom. The timer measures this capture and the level meter shows microphone activity when available. **Stop** finishes capture and processes the remaining audio. **Map only** hides the surrounding tools while preserving the active recording controls. Exit with the visible button or Escape after closing any editor. If a preview is open in Map only, the first Escape dismisses it and the next exits Map only. Double-click any live topic to open its editor beside it when space permits, in a dock for tighter layouts, or in a bottom sheet on phones. On phones, opening a tool temporarily hides the editor. Close the tool to return to the draft.
 
-In live and saved maps, use Big picture and zoom toward a branch to gradually reveal its children without leaving the overview. These previews are 25% smaller than the children in a focused branch. Hover over another topic or pan it to the center to switch previews. Zoom back out to hide them, or choose **Fit map** to reset the view. Click a branch to zoom into it. **Reduce motion** makes the change immediate. Manual zoom and pan take priority over automatic fitting. Opening or resizing a sidebar scales the view in proportion to the space left for the map. Closing the panel reverses the adjustment while preserving your own zoom and pan changes. In an editable meeting, double-click a topic to turn on **Edit** while its editor is open. Saving or closing returns to browsing unless you started with Edit enabled or dragged that topic while editing it.
+In live and saved maps, hover over a topic in Big picture to preview its children at 75% size. Zooming and panning move the camera without changing which topics are shown. Choose **Fit map** to reset the view or click a branch to open it at full size. **Reduce motion** makes the change immediate. Manual zoom and pan take priority over automatic fitting. Opening or resizing a sidebar scales the view in proportion to the space left for the map. Closing the panel reverses the adjustment while preserving your own zoom and pan changes. In an editable meeting, double-click a topic to turn on **Edit** while its editor is open. Saving or closing returns to browsing unless you started with Edit enabled or dragged that topic while editing it.
 
 Hold a topic for about half a second until it is outlined, then drag to move it once. Release to return to browsing. For several changes, choose **Edit**, then **Done editing** when finished. Each gap has one insertion bar. At a boundary between two parents, the topic joins the preceding sibling’s parent.
 
@@ -173,7 +173,7 @@ and protected edits. Provider request allowances are not dollar spending limits.
 
 ## Project roles for Codex
 
-MICAWS includes four optional roles in [`.codex/agents/`](.codex/agents/). Use `feature_investigator` to trace an interaction, `ui_accessibility_reviewer` to review the experience, `regression_test_investigator` to check coverage and `independent_change_reviewer` to review the final diff. The test investigator edits tests only when explicitly assigned. The main agent owns integration, decisions and final verification. See [AGENTS.md](AGENTS.md) for the project workflow.
+MICAWS includes four optional roles in [`.codex/agents/`](.codex/agents/). For larger tasks, use the relevant roles. Use `feature_investigator` to trace an interaction, `ui_accessibility_reviewer` to review the experience, `regression_test_investigator` to check coverage and `independent_change_reviewer` to review the final diff. The test investigator edits tests only when explicitly assigned. The main agent owns integration, decisions and final verification. See [AGENTS.md](AGENTS.md) for the project workflow.
 
 ## Push history
 
@@ -193,7 +193,7 @@ Press **Shift + /** (**?** on US keyboards) or open **Keyboard shortcuts** under
 | 1 / 2 / 3 | Tree, Linear, Bubble |
 | = or + | Zoom in (both keys share one binding) |
 | − | Zoom out |
-| Escape | Cancel delete confirmation, close the topic editor or return from a branch |
+| Escape | Cancel deletion, close the editor, dismiss a preview or return from a branch |
 | Ctrl+Enter | Save the open topic |
 | Ctrl/Cmd+Z | Undo a map or action item change |
 | Ctrl/Cmd+Shift+Z or Ctrl+Y | Redo a map or action item change |
@@ -204,9 +204,9 @@ Shortcuts follow available controls and pause in text fields, menus and media co
 
 ## Accessibility and reading
 
-The live workspace groups map styles, editing controls and **Map only** in a centered toolbar below the header. While browsing Big picture, hover over a topic to preview its hidden children immediately, even at normal zoom. Move onto the children to keep them visible. Move away to dismiss the preview. Click to open a branch or double-click to edit.
+The live header groups map controls below the meeting name. Tree, Linear and Bubble have text labels. Hover over an icon or focus it with Tab to see its name and purpose. The eye icon opens **Map only**. While browsing Big picture, hover over a topic to preview its hidden children immediately, even at normal zoom. The preview stays open when you move away. Hover over another branch to switch previews. Click the canvas background or press Escape to dismiss it. Click to open a branch or double-click to edit.
 
-With editing access, click or double-click a topic to select it. **Backspace** asks before deleting the branch. In a text field it edits text normally. **Undo** can restore a deleted branch.
+With editing access, click or double-click a topic to select it. **Backspace** asks before deleting the branch. Deleting the last tree also removes generated action items and keeps manual ones. If the branch changes during confirmation, review it again before deleting. In a text field it edits text normally. **Undo** can restore a deleted branch.
 
 Use **Accessibility & language** in live meetings or **Accessibility & reading** in saved meetings. Larger text increases workspace lettering by 50%, including map labels and controls. Other options include
 stronger contrast and reduced motion. Preferences are saved only

@@ -132,7 +132,19 @@ export function addNode(state: MeetingState, parentId: string | null, { label, s
 }
 
 // Delete a node and everything under it.
-export function deleteNode(state: MeetingState, id: string) {
+// Confirm exactly the branch the user saw, even if live processing replaces
+// a descendant with another topic while the dialog is open.
+export function deletionScope(state: MeetingState, id: string) {
+  const ids = subtreeIds(state, id);
+  const topics = state.nodes.filter(n => ids.has(n.id));
+  const tasks = topics.length === state.nodes.length
+    ? state.actionItems.filter(task => !task.id.startsWith('user-task-')) : [];
+  return { id, descendants: topics.length - 1, tasks: tasks.length, signature: JSON.stringify([topics, tasks]) };
+}
+
+export function deleteNode(state: MeetingState, id: string, confirmed?: string) {
+  if (confirmed !== undefined && deletionScope(state, id).signature !== confirmed)
+    throw new Error('This branch changed. Review it again before deleting.');
   const node = state.nodes.find(n => n.id === id);
   if (!node) return state;
   const gone = subtreeIds(state, id);

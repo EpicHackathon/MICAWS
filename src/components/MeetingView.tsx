@@ -1,4 +1,5 @@
-import WorkspaceIcon from './WorkspaceIcon';
+import { createPortal } from 'react-dom';
+import WorkspaceIcon, { MapAction } from './WorkspaceIcon';
 import React, { useRef, useState } from 'react';
 import type { MeetingState } from '../shared/meetingSchema';
 import type { MeetingSummary } from '../shared/summarySchema';
@@ -37,6 +38,7 @@ type Props = {
   onRegenerateSummary?: () => void;
   mapTools?: React.ReactNode;
   transcriptTools?: React.ReactNode;
+  headerTools?: HTMLDivElement | null;
   focusSwitch?: React.ReactNode;
   materials?: React.ReactNode;
   recordingPlayer?: React.ReactNode;
@@ -50,7 +52,7 @@ export default function MeetingView({
   state: liveState, onEdit: onLiveEdit, onEditingChange, pendingCount = 0,
   segments = [], isRecording = false, devMode = false, summary = { status: 'idle', data: null, error: null },
   onSeek, translations, translationLanguage, onRegenerateSummary,
-  mapTools, transcriptTools, focusSwitch, materials, recordingPlayer, reading, hideSummary = false, onSelectNode, taskEvidence,
+  mapTools, transcriptTools, focusSwitch, headerTools, materials, recordingPlayer, reading, hideSummary = false, onSelectNode, taskEvidence,
 }: Props) {
   // Transcript side panel: width (drag the handle) and hide/show.
   const layoutRef = useRef<HTMLDivElement>(null);
@@ -117,7 +119,7 @@ export default function MeetingView({
   const toolsForMap = <>
     {devMode && (
       <button aria-description="Switch between the sample map and the live meeting." type="button" onClick={() => { onEditingChange?.(false); if (panel === 'summary') setPanel(''); setShowSample(current => !current); }}>
-        {showSample ? 'Back to live meeting' : 'Load sample meeting'}
+        <MapAction icon={showSample ? "returnLive" : "sample"} label={showSample ? "Back to live meeting" : "Load sample meeting"}/>
       </button>
     )}
     {!showSample && mapTools}
@@ -138,7 +140,7 @@ export default function MeetingView({
             </div>
         ) : (
             <div className="mindmap-frame">
-                <MindMap toolbar={toolbar} history={history} key={showSample ? "sample" : "meeting"} nodes={nodes} edges={edges} outlineFailure={outlineFailure} live={!showSample} onEdit={onEdit}
+                <MindMap actionItems={actionItems} toolbar={toolbar} history={history} key={showSample ? "sample" : "meeting"} nodes={nodes} edges={edges} outlineFailure={outlineFailure} live={!showSample} onEdit={onEdit}
                   panelOpen={isLiveWorkspace ? !!activePanel : !transcriptHidden}
                   onSelectNode={onSelectNode
                     ? id => {
@@ -252,12 +254,15 @@ export default function MeetingView({
     { id: 'recording', label: 'Audio', icon: 'mark', hint: 'Listen to or download your recording.', content: recordingPlayer },
     { id: 'outline', label: 'Outline', icon: 'map', hint: 'Explore and edit topics using the keyboard.', content: outline },
   ] as const;
-  return (
-    <>
+  const mapBar = (
     <div className="live-map-tools map-controls" role="group" aria-label="Map controls">
       <div ref={setToolbar} className="map-commands"/>
       {toolsForMap}
     </div>
+  );
+  return (
+    <>
+    {headerTools ? createPortal(mapBar, headerTools) : mapBar}
     <section className="canvas-workspace" aria-label="Meeting results" data-topic-count={nodes.length}>
       <div className="meeting-layout" ref={layoutRef}>
         {map}

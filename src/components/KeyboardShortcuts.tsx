@@ -156,14 +156,21 @@ export default function KeyboardShortcuts({ live = false }: { live?: boolean }) 
         return;
       }
       if (!key || document.querySelector('dialog[open], [aria-modal="true"], .react-flow__node.dragging')) return;
+      const preview = document.querySelector('.mindmap[data-preview-open]');
+      // Map only always has an Escape exit, even with Back reassigned.
       const exit = key === 'Escape' && document.querySelector('[data-map-only=true]:not(:has(.edit-panel))');
-      const name = exit ? 'focus' : names.find(action => bindings[action] === key);
+      const name = exit ? (preview ? 'back' : 'focus') : names.find(action => bindings[action] === key);
       const target = event.composedPath()[0];
       if (!name || !(target instanceof HTMLElement)) return;
       const saveField = name === 'save' && target.matches('#edit-node-title, #edit-node-summary');
       if (!saveField && (target.isContentEditable || target.closest(
         'input, textarea, select, audio, video, [contenteditable], [role="textbox"], [role="combobox"], [role="slider"], [role="listbox"]'
       ))) return;
+      if (name === 'back' && preview && preview.getClientRects().length) {
+        event.preventDefault();
+        preview.dispatchEvent(new Event('dismiss-preview'));
+        return;
+      }
       if (key === 'Escape' && document.fullscreenElement) return;
       if (name === 'help') {
         event.preventDefault();
@@ -171,7 +178,9 @@ export default function KeyboardShortcuts({ live = false }: { live?: boolean }) 
         return;
       }
       if (name === 'remove') {
-        const map = (document.fullscreenElement ?? document).querySelector('.mindmap[data-can-delete]');
+        const scope = document.fullscreenElement;
+        const selector = '.mindmap[data-can-delete]';
+        const map = scope?.matches(selector) ? scope : (scope ?? document).querySelector(selector);
         if (map?.getClientRects().length && !window.getSelection()?.toString()) {
           event.preventDefault();
           map.dispatchEvent(new Event('request-topic-delete'));
@@ -219,7 +228,7 @@ export default function KeyboardShortcuts({ live = false }: { live?: boolean }) 
           </button>
           {capture === name && <small role="status">
             {message || (name === 'save' ? 'Use Ctrl+Enter, Ctrl+Shift+Enter or Meta+Enter.' :
-              'Use a letter with optional Shift, a digit, = or +, − or Shift + / (?).')} Esc cancels.
+              'Use ' + (name === 'remove' ? 'Backspace, ' : '') + 'a letter with optional Shift, a digit, = or +, − or Shift + / (?).')} Esc cancels.
           </small>}
         </div>)}
       </div>

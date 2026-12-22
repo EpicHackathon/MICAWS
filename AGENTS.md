@@ -18,7 +18,7 @@
 
 ## Selective delegation
 
-Use the project roles in `.codex/agents/` selectively when complexity warrants a separate investigation or review. Keep straightforward tasks with the main agent. Give each role a bounded question and scope.
+For every relatively large task, use the relevant project roles in `.codex/agents/`. Keep straightforward tasks with the main agent. Give each role a bounded question and scope.
 
 - `feature_investigator` traces behavior, affected interactions and open decisions before changes.
 - `ui_accessibility_reviewer` checks controls, layout, accessibility, hints and recovery.

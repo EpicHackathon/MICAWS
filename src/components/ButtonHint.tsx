@@ -18,7 +18,8 @@ export default function ButtonHint() {
       const rect = active.getBoundingClientRect();
       if (!active.isConnected || rect.bottom <= 0 || rect.top >= innerHeight) return hide();
       tip.style.left = Math.max(4, Math.min(rect.left, innerWidth - tip.offsetWidth - 4)) + 'px';
-      tip.style.top = (rect.bottom + tip.offsetHeight + 4 <= innerHeight ? rect.bottom : Math.max(0, rect.top - tip.offsetHeight)) + 'px';
+      const group = active.closest('.map-controls')?.getBoundingClientRect() ?? rect;
+      tip.style.top = (group.bottom + tip.offsetHeight + 4 <= innerHeight ? group.bottom + 4 : Math.max(0, group.top - tip.offsetHeight)) + 'px';
     }
     function show(event: Event) {
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[aria-description], .react-flow__controls-button[title]') : null;
@@ -28,7 +29,8 @@ export default function ButtonHint() {
       active = button;
       timer = window.setTimeout(() => {
         if (!button.isConnected) return hide();
-        tip.textContent = button.getAttribute('aria-description') || button.title;
+        const label = button.querySelector('.map-action-label')?.textContent;
+        tip.textContent = (label ? label + ' · ' : '') + (button.getAttribute('aria-description') || button.title);
         (button.closest('dialog[open]') || document.fullscreenElement || document.body).append(tip);
         tip.hidden = false;
         place();

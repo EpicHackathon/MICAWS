@@ -5,7 +5,7 @@ import WorkspaceIcon from './WorkspaceIcon';
 import LiveTour, { firstVisit } from './LiveTour';
 import ProcessingSettings from './ProcessingSettings';
 
-export default function LiveHeader({ title, onTitle, children, preferences }: { title: string; onTitle: (title: string) => void; children: React.ReactNode; preferences: React.ReactNode }) {
+export default function LiveHeader({ title, onTitle, children, preferences, toolsRef }: { toolsRef: React.RefCallback<HTMLDivElement>; title: string; onTitle: (title: string) => void; children: React.ReactNode; preferences: React.ReactNode }) {
   const [theme, setTheme] = useState('neutral');
   const [tour, setTour] = useState(firstVisit);
   const processing = React.useRef<HTMLButtonElement>(null);
@@ -29,7 +29,8 @@ export default function LiveHeader({ title, onTitle, children, preferences }: { 
     };
   }, []);
   return <>
-      <header className="live-nav">
+    <header className="live-header">
+      <div className="live-nav">
         <AccessibilityTools>{preferences}</AccessibilityTools>
         <a className="brand" href={new URLSearchParams(window.location.search).has('dev') ? '/?dev' : '/'} target="_blank" rel="noopener noreferrer" aria-label="MICAWS home, opens in a new tab">
           <span className="brand-mark" aria-hidden="true"><WorkspaceIcon name="mark"/></span>MICAWS
@@ -64,7 +65,9 @@ export default function LiveHeader({ title, onTitle, children, preferences }: { 
           </div>
         </details>
         <WorkspaceHelp mode="local" onTour={() => setTour(true)} />
-      </header>
+      </div>
+      <div className="header-tools" ref={toolsRef}/>
+    </header>
     {tour && <LiveTour onClose={() => setTour(false)}/>}
   </>;
 }

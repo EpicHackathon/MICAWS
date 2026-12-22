@@ -2,17 +2,20 @@
 
 ## Unpushed
 
+- Integrated map controls into the live header. Hover previews stay open until you hover another branch, click the background or press Escape. Zooming and panning no longer reveal children.
+- Fixed fullscreen deletion and require a fresh confirmation if the selected branch changes while the dialog is open.
+
 - Added four optional Codex project roles for feature investigation, UI and accessibility review, regression coverage and independent change review.
 
-- Centered the live map controls below the header, improved focused root text contrast, added immediate hover previews at normal zoom and added a customizable Backspace shortcut with deletion confirmation.
+- Improved focused root text contrast, added immediate hover previews at normal zoom and added a customizable Backspace shortcut with deletion confirmation.
 
 - Added live AI & Processing settings with browser preferences, installed Ollama models, a synthetic speed test and confirmation before switching to cloud processing.
 
 - Added an optional lightweight Ollama mode for live English maps, with a local speech and mapping benchmark.
 
-- Zoom between topics with fading previews. Hover or pan to explore smaller children, hold to move one topic, or double-click to edit. Each gap has one insertion bar. Undo and Redo cover map changes and manual action items from the toolbar or keyboard. Help now carries the editing instructions.
+- Hover to explore smaller children, hold to move one topic, or double-click to edit. Each gap has one insertion bar. Undo and Redo cover map changes and manual action items from the toolbar or keyboard. Help now carries the editing instructions.
 
-- Live and saved maps ease into branches and reveal nearby children as you zoom. Double-click a topic with editing access to edit it directly. Dragging that topic keeps Edit mode on. Panels scale the view proportionally and preserve your place. The canvas stays free of outlines while buttons and topics retain focus indicators.
+- Live and saved maps ease into branches on click. Zooming and panning no longer reveal or hide children. Double-click a topic with editing access to edit it directly. Dragging that topic keeps Edit mode on. Panels scale the view proportionally and preserve your place. The canvas stays free of outlines while buttons and topics retain focus indicators.
 
 ## 2026-12-20 · main
 

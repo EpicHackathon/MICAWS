@@ -1,3 +1,4 @@
+import { MapAction } from './WorkspaceIcon';
 import { prefersReducedMotion } from '../shared/accessibility';
 import { Position as FlowPosition } from '@xyflow/react';
 import type { MeetingNode, MeetingEdge, MeetingState } from '../shared/meetingSchema';
@@ -25,7 +26,7 @@ import type { MapHistory } from './useMapHistory';
 import MapCamera, { type Camera } from './MapCamera';
 import '@xyflow/react/dist/style.css';
 import './mindmap.css';
-import { moveNode, editNode, deleteNode, subtreeIds, placeBeside, addNode } from '../shared/mapEdits.js';
+import { moveNode, editNode, deleteNode, deletionScope, subtreeIds, placeBeside, addNode } from '../shared/mapEdits.js';
 
 import { nearestSlot, type InsertSlot } from '../shared/mapDrop';
 
@@ -230,8 +231,9 @@ function layout(
 
 export default function MindMap({
   history, nodes: allNodes, edges: allEdges, selectedNodeId, onSelectNode, live = true, onEdit,
-  onEditingChange, onEditorChange, pendingCount = 0, outlineFailure, panelOpen = false, toolbar,
+  onEditingChange, onEditorChange, pendingCount = 0, outlineFailure, panelOpen = false, toolbar, actionItems = [],
 }: {
+  actionItems?: MeetingState["actionItems"];
   toolbar?: HTMLDivElement | null;
   history: MapHistory;
   nodes: MeetingNode[];
@@ -257,6 +259,12 @@ export default function MindMap({
   const [preview, setPreview] = useState<{ source: Node; target: string } | null>(null);
   const requestedFocus = preview?.target ?? rawFocusId;
   const focusId = requestedFocus && allNodes.some(node => node.id === requestedFocus) ? requestedFocus : null;
+  useLayoutEffect(() => {
+    if (!rawFocusId || allNodes.some(node => node.id === rawFocusId)) return;
+    const remaining = focusHistory.current.filter(id => !id || allNodes.some(node => node.id === id));
+    setFocusId(remaining.pop() ?? null);
+    focusHistory.current = remaining;
+  }, [allNodes, rawFocusId]);
   // mapStyle = 'tree', 'linear' or 'bubble'
   const [mapStyle, setMapStyle] = useState<MapStyle>('tree');
   // showAll = full detail view: every level at once
@@ -284,7 +292,12 @@ export default function MindMap({
   const [openedNode, setOpenedNode] = useState<MeetingNode | null>(null);
   const [draft, setDraft] = useState({ label: '', summary: '' });
   const deletion = useRef<HTMLDialogElement>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<ReturnType<typeof deletionScope> | null>(null);
+  const deletingId = confirmation?.id;
+  function askToDelete(id: string) {
+    cancelNavigation();
+    setConfirmation(deletionScope({ nodes: allNodes, edges: allEdges, actionItems }, id));
+  }
   const [dragPos, setDragPos] = useState<(Position & { id: string }) | null>(null);           // { id, x, y } while dragging
 
   const [drop, setDrop] = useState<Drop | null>(null);
@@ -300,7 +313,7 @@ export default function MindMap({
   const flow = useRef<ReactFlowInstance<Node> | null>(null);
   const camera = useRef<Camera | null>(null);
   const [fitRequest, setFitRequest] = useState(0);
-  const [peek, setPeek] = useState<{ path: string[]; anchor?: Position; hover?: boolean } | null>(null);
+  const [peek, setPeek] = useState<{ id: string; anchor: Position } | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
     const sync = () => setFullscreen(document.fullscreenElement === frame.current);
@@ -372,7 +385,7 @@ export default function MindMap({
     setDestination(null);
     try {
       onEdit(edit);
-      if (!focusId) {
+      if (!focusId && !peek) {
         const locations = Object.fromEntries(visibleRoots.map(n => [locationKey(n.id), positions.get(n.id)!]));
         if (affectedId && positions.has(affectedId)) {
           locations[locationKey(affectedId)] = dragPos?.id === affectedId ? dragPos : positions.get(affectedId)!;
@@ -441,24 +454,16 @@ export default function MindMap({
   // Big picture / show all: the main idea. Zoomed in: the main point you clicked.
   const top = focusId;
   const fullView = showAll && !focusId;
-  // Stop at the first stale link after a merge, deletion or reparenting.
-  const revealed: string[] = [];
-  if (!top && !fullView && peek) {
-    for (const id of peek.path) {
-      const parent = allNodes.find(n => n.id === id)?.parentId;
-      if (!parent || (revealed.length ? parent !== revealed.at(-1) : !rootIds.has(parent))) break;
-      revealed.push(id);
-    }
-  }
-  const revealId = revealed[0];
-  const revealKey = JSON.stringify(revealed);
+  // Only a hovered main point with hidden children can own a preview.
+  const revealId = !top && !fullView && peek && allNodes.some(n =>
+    n.id === peek.id && n.parentId && rootIds.has(n.parentId)) ? peek.id : undefined;
 
   const branch = (id: string) => subtreeIds({ nodes: allNodes, edges: allEdges, actionItems: [] }, id);
   const focusedBranch = top ? branch(top) : null;
   // Hovering an ancestor must not offer the dragged branch as its own destination.
   if (preview && focusedBranch) for (const id of branch(preview.source.id)) focusedBranch.delete(id);
   const nodes = allNodes.filter(node => focusedBranch ? focusedBranch.has(node.id)
-    : fullView || node.parentId === null || rootIds.has(node.parentId) || revealed.includes(node.parentId));
+    : fullView || node.parentId === null || rootIds.has(node.parentId) || node.parentId === revealId);
   const visibleIds = new Set(nodes.map(node => node.id));
   const edges = allEdges
     .filter(edge => visibleIds.has(edge.source) && visibleIds.has(edge.target))
@@ -467,7 +472,7 @@ export default function MindMap({
   // Does this box have children (anywhere in the meeting)? Those can be clicked to go deeper.
   const hasKids = (id: string) => allNodes.some(node => node.parentId === id);
   // In the normal (not Show all) view, details with hidden sub-details say "N more".
-  const hiddenKidCount = (id: string) => fullView || focusedBranch || revealed.includes(id) ? 0 : allNodes.filter(node => node.parentId === id).length;
+  const hiddenKidCount = (id: string) => fullView || focusedBranch || id === revealId ? 0 : allNodes.filter(node => node.parentId === id).length;
 
   function hiddenDestination() {
     if (focusId || fullView || drop?.kind !== 'nest' || !dragSource.current) return null;
@@ -522,7 +527,7 @@ export default function MindMap({
     const isFocus = node.id === focusId;
     const level = getLevel(node, rootIds);
     return [node.id, {
-      width: node.parentId && revealed.includes(node.parentId) ? BOX_WIDTH[level] * .75 : isFocus && level !== 'main' ? FOCUS_WIDTH : fullView && level === 'main' ? 304 : fullView && level === 'point' ? 232 : BOX_WIDTH[level],
+      width: node.parentId && node.parentId === revealId ? BOX_WIDTH[level] * .75 : isFocus && level !== 'main' ? FOCUS_WIDTH : fullView && level === 'main' ? 304 : fullView && level === 'point' ? 232 : BOX_WIDTH[level],
       // Use the REAL height React Flow measured; the estimate is only for the first instant
       // before a box has been measured (then the layout redoes itself with the real size).
       height: measured[node.id]?.height
@@ -540,27 +545,26 @@ export default function MindMap({
     // intact instead of pushing all its siblings apart to reserve empty lanes.
     const overview = layout(mapStyle, root, id => id === revealId ? [] : kidsOf(id), size);
     const area = bounds([...overview].map(([id, p]) => ({ ...p, ...size.get(id)! })));
-    for (const parent of revealed) {
-      const row = layout(mapStyle, nodes.find(n => n.id === parent)!, id => id === parent ? kidsOf(id) : [], size);
-      const origin = row.get(parent)!, fixed = overview.get(parent)!;
-      // Slide the entire preview along its lane at either end of the tree.
-      // Keep spacing, connector routing and the hovered parent intact.
-      row.delete(parent);
-      const span = bounds([...row].map(([id, p]) => ({ ...p, ...size.get(id)! })));
-      const offset = (start: number, length: number, low: number, available: number, preferred: number) =>
-        length > available ? low - start + (available - length) / 2
-          : Math.max(low - start, Math.min(low + available - length - start, preferred));
-      const dx = offset(span.x, span.width, area.x, area.width, fixed.x - origin.x);
-      const dy = offset(span.y, span.height, area.y, area.height, fixed.y - origin.y);
-      for (const [id, p] of row) {
-        const level = tree.get(id)!;
-        overview.set(id, mapStyle === 'tree'
-          ? { x: p.x + dx, y: level.y }
-          : { x: level.x, y: p.y + dy });
-      }
+    const parent = revealId;
+    const row = layout(mapStyle, nodes.find(n => n.id === parent)!, id => id === parent ? kidsOf(id) : [], size);
+    const origin = row.get(parent)!, fixed = overview.get(parent)!;
+    // Slide the entire preview along its lane at either end of the tree.
+    // Keep spacing, connector routing and the hovered parent intact.
+    row.delete(parent);
+    const span = bounds([...row].map(([id, p]) => ({ ...p, ...size.get(id)! })));
+    const offset = (start: number, length: number, low: number, available: number, preferred: number) =>
+      length > available ? low - start + (available - length) / 2
+        : Math.max(low - start, Math.min(low + available - length - start, preferred));
+    const dx = offset(span.x, span.width, area.x, area.width, fixed.x - origin.x);
+    const dy = offset(span.y, span.height, area.y, area.height, fixed.y - origin.y);
+    for (const [id, p] of row) {
+      const level = tree.get(id)!;
+      overview.set(id, mapStyle === 'tree'
+        ? { x: p.x + dx, y: level.y }
+        : { x: level.x, y: p.y + dy });
     }
     return overview;
-  }), [allNodes, measured, mapStyle, top, fullView, revealKey, preview?.source.id]);
+  }), [allNodes, measured, mapStyle, top, fullView, revealId, preview?.source.id]);
   const arranged = useMemo(() => arrangeForest(trees, size, 24), [trees]);
   const preferredPositions = useMemo(() => {
     const result = new Map(arranged);
@@ -652,75 +656,25 @@ export default function MindMap({
   }
 
   function fadePreview() {
-    if (prefersReducedMotion() || !revealed.length) return;
+    if (prefersReducedMotion() || !revealId) return;
     setLeaving({
-      nodes: flowNodes.filter(n => n.className.includes('zoom-detail')).map(n => ({
+      nodes: flowNodes.filter(n => n.className.includes('hover-detail')).map(n => ({
         ...n, className: n.className + ' branch-leaving', draggable: false, focusable: false,
       })),
-      edges: drawnEdges.filter(e => revealed.includes(e.source)).map(e => ({ ...e, className: 'branch-leaving' })),
+      edges: drawnEdges.filter(e => e.source === revealId).map(e => ({ ...e, className: 'branch-leaving' })),
     });
   }
 
   function previewTopic(id: string | null) {
-    if (fullView || top || editMode || dragSource.current || deletingId || (peek && !peek.hover)) return;
+    if (fullView || top || editMode || dragSource.current || deletingId) return;
     const node = nodes.find(n => n.id === id);
-    if (node && (node.id === revealId || node.parentId === revealId)) return;
-    if (peek?.hover) fadePreview();
-    if (!node?.parentId || !rootIds.has(node.parentId) || !hasKids(node.id)) {
-      if (peek?.hover) setPeek(null);
-      return;
-    }
+    if (!node?.parentId || !rootIds.has(node.parentId) || node.id === revealId || !hasKids(node.id)) return;
+    if (peek) fadePreview();
     const p = positions.get(node.id)!, dim = size.get(node.id)!;
-    frame.current?.style.setProperty('--peek-0', '1');
-    setPeek({ path: [node.id], hover: true, anchor: { x: p.x + dim.width / 2, y: p.y + dim.height / 2 } });
-  }
-  function revealNearby(at: Position, ratio: number) {
-    if (fullView || top || dragSource.current || editingId) return;
-    if (ratio <= 1.06) { fadePreview(); setPeek(null); return; }
-    if (peek?.hover) setPeek({ ...peek, hover: false });
-    const levels = Math.min(3, Math.ceil((ratio - 1.06) / .6));
-    for (let level = 0; level < levels; level++) {
-      const opacity = Math.min(1, (ratio - 1.06 - level * .6) / .52);
-      frame.current?.style.setProperty('--peek-' + level, String(prefersReducedMotion() ? 1 : opacity));
-    }
-    if (revealed.length > levels) {
-      fadePreview();
-      setPeek({ ...peek, path: revealed.slice(0, levels) });
-      return;
-    }
-    // A new zoom over another card should follow that branch even when the
-    // zoom hasn't crossed a level boundary. Keep the old path over empty space.
-    if (revealId) {
-      for (const node of nodes) {
-        if (!node.parentId || revealed.includes(node.id)) continue;
-        const index = rootIds.has(node.parentId) ? 0 : revealed.indexOf(node.parentId) + 1;
-        if (index >= levels || index >= revealed.length) continue;
-        const p = positions.get(node.id)!, dim = size.get(node.id)!;
-        if (at.x < p.x || at.x > p.x + dim.width || at.y < p.y || at.y > p.y + dim.height || !hasKids(node.id)) continue;
-        fadePreview();
-        setPeek({
-          path: [...revealed.slice(0, index), node.id],
-          anchor: index ? peek?.anchor : { x: p.x + dim.width / 2, y: p.y + dim.height / 2 },
-        });
-        return;
-      }
-    }
-    if (revealed.length === levels) return;
-    let nearest: { id: string; anchor: Position } | null = null;
-    let distance = Infinity;
-    for (const n of nodes) {
-      if (!n.parentId || !hasKids(n.id)) continue;
-      if (revealId ? n.parentId !== revealed.at(-1) : !rootIds.has(n.parentId)) continue;
-      const pos = positions.get(n.id)!, dimensions = size.get(n.id)!;
-      const center = { x: pos.x + dimensions.width / 2, y: pos.y + dimensions.height / 2 };
-      const d = Math.hypot(center.x - at.x, center.y - at.y);
-      if (d < distance) { distance = d; nearest = { id: n.id, anchor: center }; }
-    }
-    if (nearest) setPeek({ path: [...revealed, nearest.id], anchor: revealId ? peek?.anchor : nearest.anchor });
+    setPeek({ id: node.id, anchor: { x: p.x + dim.width / 2, y: p.y + dim.height / 2 } });
   }
   function revealClass(parent: string | null) {
-    const level = parent ? revealed.indexOf(parent) : -1;
-    return level < 0 ? '' : 'zoom-detail zoom-level-' + level + ' ';
+    return parent === revealId ? 'hover-detail ' : '';
   }
 
   // Sibling routes share a trunk. Each turn is an anchor for all waves passing it.
@@ -887,11 +841,6 @@ export default function MindMap({
     cancelNavigation();
     window.clearTimeout(holdTimer.current);
     if (onEdit && editingId === node.id) setEditMode(true);
-    if (peek) {
-      // Commit the temporary layout's origins before a drag takes ownership.
-      setRootLocations(current => ({ ...current, ...Object.fromEntries(visibleRoots.map(n => [locationKey(n.id), positions.get(n.id)!])) }));
-      setPeek({ ...peek, anchor: undefined });
-    }
     cancelled.current = false;
     dragSource.current = node;
     history.start();
@@ -964,6 +913,7 @@ export default function MindMap({
       moveInto(node.id, result.kind === 'nest' ? result.target : null);
     }
     history.finish(moved && !result);
+    if (peek) setPeek(null);
     setHeld(null);
 
     dragStart.current = null;
@@ -1001,22 +951,22 @@ export default function MindMap({
     editingNode.summary !== openedNode.summary || editingNode.parentId !== openedNode.parentId);
   const canDelete = !!(onEdit && selectedEdit && visibleIds.has(selectedEdit) && !held && !dragPos);
   const deleting = onEdit && allNodes.find(n => n.id === deletingId);
-  const descendants = deleting ? subtreeIds({ nodes: allNodes, edges: allEdges, actionItems: [] }, deleting.id).size - 1 : 0;
+  const changedBranch = deleting && confirmation?.signature !==
+    deletionScope({ nodes: allNodes, edges: allEdges, actionItems }, deleting.id).signature;
   useLayoutEffect(() => {
     const map = frame.current;
     if (!map || !canDelete) return;
     function requestDelete() {
-      cancelNavigation();
-      setDeletingId(selectedEdit);
+      if (selectedEdit) askToDelete(selectedEdit);
     }
     map.addEventListener('request-topic-delete', requestDelete);
     return () => map.removeEventListener('request-topic-delete', requestDelete);
-  }, [canDelete, selectedEdit]);
+  }, [canDelete, selectedEdit, allNodes, allEdges, actionItems]);
   useLayoutEffect(() => {
     if (deleting && !deletion.current?.open) deletion.current?.showModal();
     if (!deleting) {
       if (deletion.current?.open) deletion.current.close();
-      setDeletingId(null);
+      setConfirmation(null);
     }
   }, [deleting]);
 
@@ -1088,6 +1038,14 @@ export default function MindMap({
   // Keep the target still until a second press can claim the click for editing.
   const pendingExplore = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(pendingExplore.current), [allNodes, focusId, editMode, mapStyle, showAll]);
+  useEffect(() => {
+    function cancelPending(event: Event) {
+      if (event.target instanceof Element && event.target.closest('.map-controls, .react-flow__controls'))
+        window.clearTimeout(pendingExplore.current);
+    }
+    document.addEventListener('click', cancelPending, true);
+    return () => document.removeEventListener('click', cancelPending, true);
+  }, []);
 
   function cancelNavigation() {
     window.clearTimeout(pendingExplore.current);
@@ -1137,7 +1095,7 @@ export default function MindMap({
   function handleDoubleClick(_event: React.MouseEvent, node: Node) {
     if (!onEdit) return;
     cancelNavigation();
-    if (peek?.hover && node.id === revealId) setPeek(null);
+    if (peek && node.id === revealId) setPeek(null);
     const target = allNodes.find(item => item.id === node.id);
     if (target) openEditor(target);
   }
@@ -1150,18 +1108,33 @@ export default function MindMap({
     setFocusId(focusHistory.current.pop() ?? null);
   }
 
+  function dismissPreview() {
+    if (!peek) return;
+    cancelNavigation();
+    fadePreview();
+    setPeek(null);
+    selectEdit(null);
+  }
+  useEffect(() => {
+    const map = frame.current;
+    if (!peek || editingId) return;
+    map?.addEventListener('dismiss-preview', dismissPreview);
+    return () => map?.removeEventListener('dismiss-preview', dismissPreview);
+  });
+
   // Click empty space -> up one level (does nothing in the big picture / Show all).
   // Also clear the edit selection and close any open editor.
   function handlePaneClick() {
     cancelNavigation();
     selectEdit(null);
     setEditingId(null);
-    goUp();
+    if (peek) dismissPreview();
+    else goUp();
   }
 
   function toggleEditMode() {
     cancelNavigation();
-    if (peek?.hover) setPeek(null);
+    if (peek) setPeek(null);
     selectEdit(null);
     setEditMode(!editMode);
     setHeld(null);
@@ -1183,11 +1156,22 @@ export default function MindMap({
     ? createPortal(controls, toolbar)
     : <div className="map-controls">{controls}</div>;
 
-  const fitNodes = nodes.filter(n => !n.parentId || !revealed.includes(n.parentId));
+  const fitNodes = nodes.filter(n => !n.parentId || n.parentId !== revealId);
   const fitBounds = bounds(fitNodes.map(n => ({ ...positions.get(n.id)!, ...size.get(n.id)! })));
-  // Leave room for the preview column without moving the camera on hover.
-  if (!top && !fullView && mapStyle === 'linear' && fitNodes.some(n => n.parentId && hasKids(n.id))) {
-    fitBounds.width += LINEAR_GAP_X + BOX_WIDTH.detail * .75;
+  // Reserve space on first fit for branches wider than the entire overview.
+  // Keep a stationary pointer over the parent when its children appear.
+  if (!top && !fullView && mapStyle !== 'bubble') {
+    const counts = new Map<string, number>();
+    for (const {parentId} of allNodes) {
+      if (parentId && !rootIds.has(parentId)) counts.set(parentId, (counts.get(parentId) ?? 0) + 1);
+    }
+    const widest = Math.max(0, ...fitNodes.map(n => counts.get(n.id) ?? 0));
+    if (widest && mapStyle === 'linear') fitBounds.width += LINEAR_GAP_X + BOX_WIDTH.detail * .75;
+    if (widest && mapStyle === 'tree') {
+      const extra = Math.max(0, (widest - 1) * TREE_COLUMN + BOX_WIDTH.detail * .75 - fitBounds.width);
+      fitBounds.x -= extra / 2;
+      fitBounds.width += extra;
+    }
   }
 
   // Show all on/off. Turning it on from a zoomed-in point goes back out first.
@@ -1203,6 +1187,7 @@ export default function MindMap({
   return (
     <div
       className={`mindmap mindmap-${mapStyle}${compact ? ' mindmap-outline' : ''}${editMode ? ' editing' : ''}`}
+      data-preview-open={!!revealId && !editingId || undefined}
       data-can-delete={canDelete || undefined} data-show-all={!!fullView} ref={frame}
       onPointerDownCapture={event => {
         if ((event.target as Element).closest('.react-flow__pane,.react-flow__node')) camera.current?.interrupt();
@@ -1210,6 +1195,9 @@ export default function MindMap({
         window.clearTimeout(holdTimer.current);
         suppressClick.current = false;
         const id = (event.target as Element).closest('.react-flow__node')?.getAttribute('data-id');
+        // Hover may expand the bubble radius to make room for preview cards.
+        // Drop that temporary radius before React Flow measures an orbit drag.
+        if (peek && mapStyle === 'bubble' && id === revealId) setPeek(null);
         if (id && id !== focusId && onEdit && !editMode && event.button === 0 && event.isPrimary) {
           holdTimer.current = window.setTimeout(() => {
             suppressClick.current = true;
@@ -1223,20 +1211,22 @@ export default function MindMap({
       /* size, border and colors come from mindmap.css (theme-aware) */
     >
       <dialog ref={deletion} className="delete-topic-dialog" aria-labelledby="delete-topic-question"
-        onClose={() => setDeletingId(null)}>
-        {deleting && <>
-          <h2 id="delete-topic-question">Delete “{deleting.label}”{descendants > 0 &&
-            ' and ' + descendants + ' topic' + (descendants === 1 ? '' : 's') + ' inside it'}?</h2>
+        onClose={() => setConfirmation(null)}>
+        {deleting && confirmation && <>
+          <h2 id="delete-topic-question">Delete “{deleting.label}”{confirmation.descendants > 0 &&
+            ' and ' + confirmation.descendants + ' topic' + (confirmation.descendants === 1 ? '' : 's') + ' inside it'}?</h2>
+          {changedBranch ? <p role="alert">This branch changed. Cancel and review it again before deleting.</p>
+            : confirmation.tasks > 0 && <p>Deleting the last tree also removes {confirmation.tasks} generated action {confirmation.tasks === 1 ? 'item' : 'items'}. Manually added items stay.</p>}
           <div className="edit-actions">
             <button type="button" autoFocus aria-description="Keep this topic and return to the map."
-              onClick={() => setDeletingId(null)}>Cancel</button>
-            <button type="button" className="edit-delete" aria-description="Remove this topic and its descendants."
+              onClick={() => setConfirmation(null)}>Cancel</button>
+            <button type="button" disabled={!!changedBranch} className="edit-delete" aria-description="Remove this topic and its descendants."
               onClick={() => {
-                if (tryEdit(state => deleteNode(state, deleting.id), deleting.id)) {
+                if (tryEdit(state => deleteNode(state, deleting.id, confirmation.signature), deleting.id)) {
                   setEditingId(null);
                   selectEdit(null);
                 }
-                setDeletingId(null);
+                setConfirmation(null);
               }}>Yes, delete</button>
           </div>
         </>}
@@ -1244,45 +1234,6 @@ export default function MindMap({
       <MeasureScene scene={flowNodes} frame={frame} onMeasure={setMeasured}
         signature={JSON.stringify([mapStyle, fullView, focusId, nodes.map(n => [n.id, n.parentId, n.label, n.summary])])}/>
       {renderControls(<>
-        {moveConfirmed && destination && allNodes.some(n => n.id === destination) && (
-          <button type="button" aria-description="Open the destination branch to see the moved topic." onClick={() => {
-            cancelNavigation();
-            focusHistory.current.push(focusId);
-            setFocusId(destination);
-            setDestination(null);
-          }}>Show destination</button>
-        )}
-        {history.buttons(!!editingNode && (draft.label !== editingNode.label || draft.summary !== editingNode.summary))}
-        {document.fullscreenEnabled && <button type="button" aria-description="Toggle a full-screen view of this map." aria-pressed={fullscreen} onClick={async () => {
-          try {
-            if (fullscreen) await document.exitFullscreen();
-            else await frame.current?.requestFullscreen();
-          } catch { setEditMessage('Fullscreen is unavailable in this browser.'); }
-        }}>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</button>}
-        {onEdit && <button type="button" className="show-all-toggle" aria-description="Create a separate tree with a new root topic." onClick={() => {
-          const label = window.prompt('Name the new tree');
-          if (label?.trim()) tryEdit(state => addNode(state, null, { label }));
-        }}>New tree</button>}
-        {onEdit && (
-          <button
-            type="button"
-            className="show-all-toggle"
-            aria-description={editMode && onEditingChange ? 'Resume map updates. Recording continues while editing.' + (pendingCount ? ' Updates waiting.' : '') : editMode ? 'Return to exploring the map.' : 'Drag topics to rearrange the map. Double-click to edit in either mode.'}
-            aria-pressed={editMode}
-            data-shortcut="edit" onClick={toggleEditMode}
-          >
-            {editMode ? 'Done editing' : 'Edit'}
-          </button>
-        )}
-        <button
-          type="button"
-          className="show-all-toggle"
-          aria-description={fullView ? 'Return to the overview of roots and main topics.' : 'Expand every branch to show all topics and details.'}
-          aria-pressed={fullView}
-          data-shortcut="all" onClick={toggleShowAll}
-        >
-          {fullView ? 'Big picture' : 'Show all'}
-        </button>
         <div className="style-switch" role="group" aria-label="Map style">
           {(['tree', 'linear', 'bubble'] as const).map(name => (
             <button
@@ -1293,10 +1244,49 @@ export default function MindMap({
               aria-pressed={mapStyle === name}
               onClick={() => { cancelNavigation(); setPeek(null); setMapStyle(name); }}
             >
-              {name[0].toUpperCase() + name.slice(1)}
+              <MapAction icon={name} label={name[0].toUpperCase() + name.slice(1)}/>
             </button>
           ))}
         </div>
+        {moveConfirmed && destination && allNodes.some(n => n.id === destination) && (
+          <button type="button" aria-description="Open the destination branch to see the moved topic." onClick={() => {
+            cancelNavigation();
+            focusHistory.current.push(focusId);
+            setFocusId(destination);
+            setDestination(null);
+          }}><MapAction icon="locate" label="Show destination"/></button>
+        )}
+        {history.buttons(!!editingNode && (draft.label !== editingNode.label || draft.summary !== editingNode.summary))}
+        {document.fullscreenEnabled && <button type="button" aria-description="Toggle a full-screen view of this map." aria-pressed={fullscreen} onClick={async () => {
+          try {
+            if (fullscreen) await document.exitFullscreen();
+            else await frame.current?.requestFullscreen();
+          } catch { setEditMessage('Fullscreen is unavailable in this browser.'); }
+        }}><MapAction icon={fullscreen ? "restore" : "fullscreen"} label={fullscreen ? "Exit fullscreen" : "Fullscreen"}/></button>}
+        {onEdit && <button type="button" className="show-all-toggle" aria-description="Create a separate tree with a new root topic." onClick={() => {
+          const label = window.prompt('Name the new tree');
+          if (label?.trim()) tryEdit(state => addNode(state, null, { label }));
+        }}><MapAction icon="newTree" label="New tree"/></button>}
+        {onEdit && (
+          <button
+            type="button"
+            className="show-all-toggle"
+            aria-description={editMode && onEditingChange ? 'Resume map updates. Recording continues while editing.' + (pendingCount ? ' Updates waiting.' : '') : editMode ? 'Return to exploring the map.' : 'Drag topics to rearrange the map. Double-click to edit in either mode.'}
+            aria-pressed={editMode}
+            data-shortcut="edit" onClick={toggleEditMode}
+          >
+            <MapAction icon={editMode ? "done" : "edit"} label={editMode ? "Done editing" : "Edit"}/>
+          </button>
+        )}
+        <button
+          type="button"
+          className="show-all-toggle"
+          aria-description={fullView ? 'Return to the overview of roots and main topics.' : 'Expand every branch to show all topics and details.'}
+          aria-pressed={fullView}
+          data-shortcut="all" onClick={toggleShowAll}
+        >
+          <MapAction icon={fullView ? "collapse" : "expand"} label={fullView ? "Big picture" : "Show all"}/>
+        </button>
       </>)}
 
       <div className="map-canvas" data-hovering={!!hoverTarget}>
@@ -1315,7 +1305,7 @@ export default function MindMap({
           nodesConnectable={false}
           edgesReconnectable={false}
           deleteKeyCode={null}
-          onMove={(event, view) => { if (event) camera.current?.gesture(event, view); }}
+          onMove={event => { if (event) camera.current?.interrupt(); }}
           autoPanOnNodeFocus={false}
           fitViewOptions={fitOptions}
           minZoom={0.1}
@@ -1331,7 +1321,7 @@ export default function MindMap({
         >
           <MapCamera camera={camera} panelOpen={panelOpen} preview={previewTopic} reset={() => {
             setPeek(null); setFitRequest(value => value + 1);
-          }} reveal={revealNearby} scene={JSON.stringify([mapStyle, top, fullView, fullscreen, fitRequest])}
+          }} scene={JSON.stringify([mapStyle, top, fullView, fullscreen, fitRequest])}
             content={JSON.stringify(fitNodes.map(n => [n.id, n.parentId, measured[n.id]?.height]))}
             target={fitBounds} />
           {drop?.kind === 'insert' && <ViewportPortal>
@@ -1396,7 +1386,7 @@ export default function MindMap({
               />
                 <div className="edit-actions">
                   <button type="submit" disabled={!!changedElsewhere || !onEdit} aria-description="Apply the edited title and summary." data-shortcut="save" className="edit-save">Save</button>
-                  <button type="button" className="edit-delete" aria-description="Review which topics would be removed." onClick={() => setDeletingId(editingNode.id)}>Delete</button>
+                  <button type="button" className="edit-delete" aria-description="Review which topics would be removed." onClick={() => askToDelete(editingNode.id)}>Delete</button>
                   <button type="button" data-shortcut="close" aria-description="Close this editor." onClick={() => setEditingId(null)}>Close</button>
                 </div>
               <label htmlFor="edit-parent">Move to</label>

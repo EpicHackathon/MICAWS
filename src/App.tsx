@@ -15,6 +15,7 @@ import { useMeetingSummary } from './hooks/useMeetingSummary.js';
 import MeetingView from './components/MeetingView';
 import MicIcon from './components/MicIcon.tsx';
 import StopIcon from './components/StopIcon.tsx';
+import { MapAction } from './components/WorkspaceIcon';
 import ManualInput from './components/ManualInput.tsx';
 import { demoBatches } from './shared/demo.js';
 import MeetingMaterials from './components/MeetingMaterials.tsx';
@@ -35,6 +36,7 @@ type ResultsProps = {
   translations?: string[];
   translationLanguage?: string;
   transcriptTools?: React.ReactNode;
+  headerTools?: HTMLDivElement | null;
   focusSwitch?: React.ReactNode;
   recordingPlayer?: React.ReactNode;
 };
@@ -45,7 +47,7 @@ const languages = ['English', 'Spanish', 'French', 'German', 'Portuguese', 'Chin
  * MeetingResults component displays the derived state (Nodes, Edges, Actions) 
  * and controls for processing segments. It is now purely a display layer.
  */
-export function MeetingResults({ reading, outputLanguage, segments, isRecording, clearTranscript, onManualSegment, captureBusy, devMode = false, children, onSeek, translations, translationLanguage, transcriptTools, recordingPlayer, focusSwitch }: ResultsProps) {
+export function MeetingResults({ reading, outputLanguage, segments, isRecording, clearTranscript, onManualSegment, captureBusy, devMode = false, children, onSeek, translations, translationLanguage, transcriptTools, recordingPlayer, focusSwitch, headerTools }: ResultsProps) {
   // The hook handles state updates based on incoming segments
   const [viewVersion, setViewVersion] = useState(0);
   // True while someone edits the live mind map: AI map updates wait, recording continues.
@@ -73,7 +75,7 @@ export function MeetingResults({ reading, outputLanguage, segments, isRecording,
       {error && <p role="alert" className="error-message">Error: {error} {processor.retryPaused && <button type="button" disabled={editingMap}
         onClick={processor.retryMap} aria-description="Process the pending transcript and map edits again.">Retry map</button>}</p>}
 
-      <MeetingView reading={reading} focusSwitch={focusSwitch}
+      <MeetingView headerTools={headerTools} reading={reading} focusSwitch={focusSwitch}
         key={'view-' + viewVersion}
         state={state}
         onEdit={processor.applyEdit}
@@ -101,6 +103,7 @@ export function MeetingResults({ reading, outputLanguage, segments, isRecording,
  */
 export default function App() {
   // State for the live streaming session
+  const [headerTools, setHeaderTools] = useState<HTMLDivElement | null>(null);
   const [mapOnly, setMapOnly] = useState(false);
   const [title, setTitle] = useState('Untitled meeting');
   const [passages, setPassages] = useState<LivePassage[]>([]);
@@ -163,7 +166,7 @@ export default function App() {
   return (
     <main className="app-container live-shell" data-map-only={mapOnly} data-busy={busy}>
       <ConnectorAudio analyser={isRecording ? microphone.analyser : sample}>
-      <MeetingResults reading={reading} outputLanguage={outputLanguage}
+      <MeetingResults headerTools={headerTools} reading={reading} outputLanguage={outputLanguage}
         segments={segments} 
         isRecording={isRecording} 
         clearTranscript={clearSession}
@@ -173,7 +176,7 @@ export default function App() {
         translations={translation.texts} translationLanguage={translationLanguage}
         focusSwitch={<button className="focus-switch" data-shortcut="focus" aria-pressed={mapOnly} type="button"
             aria-description={mapOnly ? 'Restore the workspace controls and panels.' : 'Hide meeting tools to focus on the map. Press Escape to return.'}
-            onClick={() => setMapOnly(current => !current)}>{mapOnly ? 'Exit map only' : 'Map only'}</button>}
+            onClick={() => setMapOnly(current => !current)}><MapAction icon={mapOnly ? "restore" : "focus"} label={mapOnly ? "Exit map only" : "Map only"}/></button>}
         recordingPlayer={<RecordingPlayer recording={microphone.recording} audioRef={microphone.audioRef}/>}
         transcriptTools={<>
           <LiveCorrection passages={passages} apply={(id, revision, text) =>
@@ -184,7 +187,7 @@ export default function App() {
         onManualSegment={segment => appendSegments([{ ...segment, time: nextStart.current }])}
       >
         {({ isProcessing, resetMeeting }) => (<>
-          <LiveHeader title={title} onTitle={setTitle} preferences={<>
+          <LiveHeader toolsRef={setHeaderTools} title={title} onTitle={setTitle} preferences={<>
             <div className="language-settings" id="help-language" tabIndex={-1}>
               <label>Speech language <select disabled={busy} value={sourceLanguage} onChange={event => setSourceLanguage(event.target.value)}>
                 {Object.entries({ auto: 'Detect automatically', en: 'English', es: 'Spanish', fr: 'French', de: 'German', pt: 'Portuguese', zh: 'Chinese', ja: 'Japanese', ko: 'Korean', hi: 'Hindi', ar: 'Arabic' }).map(([code, label]) => <option key={code} value={code}>{label}</option>)}

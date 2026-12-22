@@ -3,8 +3,23 @@ import test from 'node:test';
 import { moveNode, editNode, deleteNode, subtreeIds, moveOut, addNode, placeBeside, preserveSiblingOrder } from '../src/shared/mapEdits.js';
 import { meetingSchema } from '../src/shared/meetingSchema.js';
 import { mockMeeting } from '../src/shared/mockMeeting.js';
+import { deletionScope } from '../src/shared/mapEdits.js';
 
 const sample = () => structuredClone(mockMeeting);
+
+test('delete confirmation protects a changed branch even when descendant count stays the same', () => {
+  const state = sample();
+  const scope = deletionScope(state,'stack');
+  const changed = moveNode(moveNode(state,'stack-react','roles'),'roles-david','stack');
+  assert.equal(scope.descendants, deletionScope(changed,'stack').descendants);
+  assert.throws(() => deleteNode(changed, 'stack', scope.signature), /branch changed/);
+  assert.equal(scope.tasks,0);
+  const root = deletionScope(state,'project');
+  assert.ok(root.tasks > 0);
+  state.actionItems.push({id:'user-task-example',text:'Manual'});
+  const after = deleteNode(state,'project',root.signature);
+  assert.deepEqual(after.actionItems.map(t=>t.id),['user-task-example']);
+});
 const valid = state => assert.equal(meetingSchema.safeParse(state).success, true, JSON.stringify(meetingSchema.safeParse(state).error?.issues));
 
 test('move a detail under another main point keeps a valid tree', () => {

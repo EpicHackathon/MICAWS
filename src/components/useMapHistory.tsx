@@ -1,3 +1,4 @@
+import { MapAction } from './WorkspaceIcon';
 import { useLayoutEffect, useReducer, useRef } from 'react';
 import type { MeetingState } from '../shared/meetingSchema';
 import type { MeetingEditHandler } from './meetingTypes';
@@ -75,10 +76,10 @@ export function useMapHistory(state: MeetingState, apply?: MeetingEditHandler) {
     buttons: (dirty = false) => apply && <>
       <button type="button" data-shortcut="undo" disabled={dirty || !past.length}
         aria-description="Reverse the last topic edit, layout move or action item change."
-        onClick={() => restore(past, future)}>Undo</button>
+        onClick={() => restore(past, future)}><MapAction icon="undo" label="Undo"/></button>
       <button type="button" data-shortcut="redo" disabled={dirty || !future.length}
         aria-description="Reapply the last change you undid."
-        onClick={() => restore(future, past)}>Redo</button>
+        onClick={() => restore(future, past)}><MapAction icon="redo" label="Redo"/></button>
     </>,
     available: !!(past.length || future.length),
   };
