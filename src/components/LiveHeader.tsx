@@ -3,10 +3,12 @@ import AccessibilityTools from './AccessibilityTools';
 import WorkspaceHelp from './WorkspaceHelp';
 import WorkspaceIcon from './WorkspaceIcon';
 import LiveTour, { firstVisit } from './LiveTour';
+import ProcessingSettings from './ProcessingSettings';
 
 export default function LiveHeader({ title, onTitle, children, preferences }: { title: string; onTitle: (title: string) => void; children: React.ReactNode; preferences: React.ReactNode }) {
   const [theme, setTheme] = useState('neutral');
   const [tour, setTour] = useState(firstVisit);
+  const processing = React.useRef<HTMLButtonElement>(null);
   useEffect(() => { document.body.dataset.theme = theme; }, [theme]);
   useEffect(() => {
     function dismiss(event: Event) {
@@ -40,9 +42,16 @@ export default function LiveHeader({ title, onTitle, children, preferences }: { 
           title="Open saved meetings in a new tab. Requires the saved-meeting server.">
           <WorkspaceIcon name="library"/> Saved meetings <WorkspaceIcon name="arrow"/>
         </a>
+        <ProcessingSettings trigger={processing}/>
         <details className="live-extras" name="workspace-tools">
           <summary>Extras</summary>
           <div className="live-extras-body">
+            <button type="button" aria-haspopup="dialog" aria-description="Choose an AI provider, manage privacy and test local models."
+              onClick={event => {
+                event.currentTarget.closest('details')!.open = false;
+                processing.current?.focus();
+                processing.current?.click();
+              }}>AI &amp; Processing</button>
             <span>Color theme</span>
             <div id="help-display" tabIndex={-1} className="theme-switch" role="group" aria-label="Color theme">
               {['Neutral', 'Warm', 'Cool', 'Dark'].map(label => {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { liveRequest } from '../services/liveAI.js';
 
 type Passage = { text: string };
 type Entry = { original: string; translated: string };
@@ -40,11 +41,8 @@ export function useTranslations(segments: Passage[], targetLanguage: string) {
     pending.current = batch;
     void (async () => {
       try {
-        const response = await fetch('/api/translate', {
-          method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({texts:items.map(i => i.text), targetLanguage}),
-          signal:AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]),
-        });
+        const response = await liveRequest('/api/translate', {texts:items.map(i => i.text), targetLanguage},
+          AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]));
         const data = await response.json();
         if (pending.current !== batch) return;
         if (!response.ok) throw new Error(data.error || 'Translation failed.');

@@ -3,6 +3,7 @@ export async function generateWithOllama({ input, env, systemInstruction, schema
   const baseUrl = (env.OLLAMA_URL?.trim() || 'http://127.0.0.1:11434').replace(/\/$/, '');
   const response = await fetch(`${baseUrl}/api/chat`, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(120_000),
     body: JSON.stringify({

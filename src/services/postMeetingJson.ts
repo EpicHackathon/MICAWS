@@ -1,3 +1,5 @@
+import { liveRequest } from './liveAI.js';
+
 export async function postMeetingJson(
   path: string,
   input: unknown,
@@ -7,12 +9,7 @@ export async function postMeetingJson(
   const timeout = AbortSignal.timeout(180_000);
   let response;
   try {
-    response = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    });
+    response = await liveRequest(path, input, signal ? AbortSignal.any([signal, timeout]) : timeout);
   } catch (cause) {
     if (signal?.aborted) throw cause;
     throw new Error(timeout.aborted ? messages.timeout : messages.connection);

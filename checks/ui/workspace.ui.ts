@@ -44,6 +44,91 @@ async function expectTopics(page: Page, ids: string[]) {
   for (const id of ids) await expect(topic(page, id)).toBeVisible();
 }
 
+test('AI settings keep local processing until explicit consent and test only synthetic data', async ({ page }, testInfo) => {
+  const model = 'qwen3:0.6b';
+  const status = { provider: 'gemini', gemini: true, ollama: 'connected', models: ['large', model],
+    model: 'large', incremental: false, localEndpoint: true };
+  const calls: Record<string, unknown>[] = [];
+  await page.route('**/api/ai', route => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'status') return route.fulfill({ json: status });
+    calls.push(body);
+    return route.fulfill({ json: body.action === 'test' ? { ms: 10800, capturedTask: true } : mockMeeting });
+  });
+  await page.reload();
+  const chip = page.locator('.ai-indicator');
+  await expect(chip).toHaveText('Gemini · Cloud');
+  await page.locator('.live-extras summary').press('Enter');
+  await button(page, 'AI & Processing').press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'AI & Processing' });
+  const provider = dialog.getByLabel('AI provider');
+  await provider.selectOption('ollama');
+  await dialog.getByLabel('Ollama model').selectOption(model);
+  await dialog.getByLabel('Lightweight processing').check();
+  const run = button(page, 'Test performance');
+  await run.focus();
+  await expect(dialog.locator('.workspace-button-hint')).toBeVisible();
+  await run.press('Enter');
+  await expect(dialog).toContainText('10.8 s');
+  const choice = { provider: 'ollama', model, incremental: true };
+  expect(calls).toEqual([{ action: 'test', choice }]);
+  expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+  await expect(button(page, 'Apply settings')).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath('settings.png') });
+  await button(page, 'Apply settings').click();
+  await expect(chip).toHaveText('Ollama · Local');
+  await page.reload();
+  await expect(chip).toHaveText('Ollama · Local');
+  await expectNoHorizontalOverflow(page);
+  await chip.click();
+  await expect(dialog.getByLabel('Lightweight processing')).toBeChecked();
+  await expect(dialog.getByLabel('Ollama model')).toHaveValue(model);
+  await provider.selectOption('gemini');
+  await button(page, 'Apply settings').click();
+  await expect(dialog.getByRole('alert')).toContainText('existing transcript');
+  await button(page, 'Cancel').click();
+  await page.keyboard.press('Escape');
+  await expect(chip).toHaveText('Ollama · Local');
+  await button(page, 'Transcript').click();
+  await page.locator('.manual-input summary').click();
+  await page.locator('.manual-input textarea').fill('We will launch the project on Friday.');
+  await button(page, 'Send test text').click();
+  await expect.poll(() => calls.find(c => c.action === 'process')?.choice, { timeout: 30000 }).toEqual(choice);
+  await chip.click();
+  status.ollama = 'offline';
+  status.models = [];
+  await button(page, 'Refresh').click();
+  await expect(dialog).toContainText('Ollama offline');
+  await expect(button(page, 'Apply settings')).toBeDisabled();
+  await provider.selectOption('gemini');
+  await button(page, 'Apply settings').click();
+  await button(page, 'Allow Gemini').click();
+  await expect(chip).toHaveText('Gemini · Cloud');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('micaws.liveAI.v1')!)))
+    .toEqual({ provider: 'gemini', cloudConfirmed: true });
+});
+
+test('AI settings distinguish remote Ollama from local processing and protect demo mode', async ({ page }) => {
+  const status = { provider: 'ollama', gemini: false, ollama: 'connected', models: ['small'],
+    model: 'small', incremental: false, localEndpoint: false };
+  await page.route('**/api/ai', route => route.fulfill({ json: status }));
+  await page.reload();
+  await button(page, 'Ollama · Server').click();
+  await expect(page.getByRole('option', { name: 'Gemini (unavailable)' })).toBeDisabled();
+  await button(page, 'Apply settings').click();
+  await expect(page.getByRole('alert')).toContainText('configured Ollama server');
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => localStorage.getItem('micaws.liveAI.v1'))).toBeNull();
+  status.provider = 'mock';
+  status.ollama = 'disabled';
+  status.models = [];
+  await page.reload();
+  await button(page, 'Demo AI').click();
+  await expect(page.getByRole('dialog')).toContainText('Demo mode');
+  await expect(button(page, 'Apply settings')).toBeDisabled();
+  await expect(button(page, 'Test performance')).toHaveCount(0);
+});
+
 test('branch navigation — single-click explores, double-click edits in either mode', async ({ page }) => {
   const overview = ['project', 'stack', 'data', 'roles', 'timeline', 'errors', 'demo', 'quiz'];
   const branch = ['stack', 'stack-react', 'stack-openai', 'stack-flow', 'openai-whisper', 'openai-gpt'];

@@ -68,6 +68,15 @@ To process your own meeting text, set `MEETING_MOCK=false` and configure a provi
 
 Restart Vite after changing `.env.local`. The selected provider receives meeting text and extracted text from attached documents when processing them. Keep API keys out of Git and browser-side `VITE_` variables.
 
+### AI & Processing
+
+In a live meeting, open **Extras → AI & Processing** or select the provider in the header. Until you apply a choice, the host default above still applies. The browser remembers your choice for future tabs and reloads. Other open tabs keep their own selection. Saved meetings and microphone transcription are configured separately.
+
+- Choose **Ollama**, select an installed text model and optionally turn on **Lightweight processing**. **Refresh** checks the service and reloads the model list. **Test performance** times one synthetic map update, without using the meeting or calling Gemini. It excludes transcription and concurrent workload.
+- **Local** indicates a loopback workspace and Ollama service. If the workspace or service is remote, check who operates the server before confirming. The browser never supplies a server address or credentials. An unavailable selected model stops the request without switching to Gemini.
+- Applying **Gemini** requires confirmation before switching. Future map updates, summaries, translations and wording checks can send existing transcript, map, tasks and extracted document text to Google, including on retries. Switching again cannot recall previous requests. The status indicates host configuration, not a live Gemini connectivity test.
+- Mock mode disables switching. A host defaulting to Ollama must explicitly set `ALLOW_EXTERNAL_AI=true` and configure a Gemini key to offer Gemini. Set `ALLOW_EXTERNAL_AI=false` to disable Gemini selection. To keep all live processing on local models, also set `AI_PROVIDER=ollama` with a locally installed model and loopback service.
+
 ### Lightweight live maps with Ollama
 
 For an English meeting on a CPU laptop, install `qwen3:0.6b` with Ollama, start Ollama, then use these values in `.env.local` and restart Vite.

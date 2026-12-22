@@ -30,6 +30,10 @@ test('recording hook and App handle permissions, transcription retries, processi
   const transcriptions = [], requests = [];
   let failTranscription = true, failProcessor = true, holdTranscription = false, finishTranscription;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '/api/ai') {
+      assert.equal(JSON.parse(options.body).action, 'status');
+      return Response.json({provider:'mock', gemini:false, ollama:'disabled', models:[], model:'', incremental:false, localEndpoint:true});
+    }
     if (url === '/api/summary') {   // end-of-meeting summary
       summaryRequests.push(JSON.parse(options.body));
       return summaryHandler(new Request('http://localhost' + url, options));

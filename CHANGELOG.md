@@ -2,6 +2,8 @@
 
 ## Unpushed
 
+- Added live AI & Processing settings with browser preferences, installed Ollama models, a synthetic speed test and confirmation before switching to cloud processing.
+
 - Added an optional lightweight Ollama mode for live English maps, with a local speech and mapping benchmark.
 
 - Zoom between topics with fading previews. Hover or pan to explore smaller children, hold to move one topic, or double-click to edit. Each gap has one insertion bar. Undo and Redo cover map changes and manual action items from the toolbar or keyboard. Help now carries the editing instructions.
