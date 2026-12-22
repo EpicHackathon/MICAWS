@@ -113,19 +113,23 @@ export default function MeetingView({
   const onEdit = history.edit;
   const { nodes = [], edges = [], actionItems = [] } = state || {};
 
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const toolsForMap = <>
+    {devMode && (
+      <button aria-description="Switch between the sample map and the live meeting." type="button" onClick={() => { onEditingChange?.(false); if (panel === 'summary') setPanel(''); setShowSample(current => !current); }}>
+        {showSample ? 'Back to live meeting' : 'Load sample meeting'}
+      </button>
+    )}
+    {!showSample && mapTools}
+    {focusSwitch}
+    {!nodes.length && history.available && history.buttons()}
+  </>;
   const map = (
     <div id="help-map" tabIndex={-1} className="meeting-map-area">
         <div className="panel-heading">
           {hideSummary ? <div><span className="eyebrow">Explore ideas</span><h2>Mind map</h2></div>
             : <h2><WorkspaceIcon name="map"/>Mind map</h2>}
-          {devMode && (
-            <button aria-description="Switch between the sample map and the live meeting." type="button" onClick={() => { onEditingChange?.(false); if (panel === 'summary') setPanel(''); setShowSample(current => !current); }}>
-              {showSample ? 'Back to live meeting' : 'Load sample meeting'}
-            </button>
-          )}
-          {!showSample && mapTools}
-          {focusSwitch}
-          {!nodes.length && history.available && history.buttons()}
+          {!isLiveWorkspace && toolsForMap}
         </div>
         {!nodes.length ? (
             // empty map box (same size as the map) with the message centered inside
@@ -134,7 +138,7 @@ export default function MeetingView({
             </div>
         ) : (
             <div className="mindmap-frame">
-                <MindMap history={history} key={showSample ? "sample" : "meeting"} nodes={nodes} edges={edges} outlineFailure={outlineFailure} live={!showSample} onEdit={onEdit}
+                <MindMap toolbar={toolbar} history={history} key={showSample ? "sample" : "meeting"} nodes={nodes} edges={edges} outlineFailure={outlineFailure} live={!showSample} onEdit={onEdit}
                   panelOpen={isLiveWorkspace ? !!activePanel : !transcriptHidden}
                   onSelectNode={onSelectNode
                     ? id => {
@@ -249,6 +253,11 @@ export default function MeetingView({
     { id: 'outline', label: 'Outline', icon: 'map', hint: 'Explore and edit topics using the keyboard.', content: outline },
   ] as const;
   return (
+    <>
+    <div className="live-map-tools map-controls" role="group" aria-label="Map controls">
+      <div ref={setToolbar} className="map-commands"/>
+      {toolsForMap}
+    </div>
     <section className="canvas-workspace" aria-label="Meeting results" data-topic-count={nodes.length}>
       <div className="meeting-layout" ref={layoutRef}>
         {map}
@@ -272,5 +281,6 @@ export default function MeetingView({
         </button>)}
       </nav>
     </section>
+    </>
   );
 }

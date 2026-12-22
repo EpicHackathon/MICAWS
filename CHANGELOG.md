@@ -2,6 +2,8 @@
 
 ## Unpushed
 
+- Centered the live map controls below the header, improved focused root text contrast, added immediate hover previews at normal zoom and added a customizable Backspace shortcut with deletion confirmation.
+
 - Added live AI & Processing settings with browser preferences, installed Ollama models, a synthetic speed test and confirmation before switching to cloud processing.
 
 - Added an optional lightweight Ollama mode for live English maps, with a local speech and mapping benchmark.

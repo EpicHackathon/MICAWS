@@ -211,6 +211,9 @@
   line-height: 1.4;
 }
 
+.mindmap .shape-main.is-focus .node-title { font-size: inherit; color: inherit; }
+.mindmap .shape-main.is-focus .node-summary { color: inherit; }
+
 /* DETAIL (A2): pill with title + 2-line summary, thin border, light fill */
 .mindmap .react-flow__node.shape-detail {
   width: 196px;
@@ -454,16 +457,12 @@
   border-color: var(--success);
   color: var(--on-success, var(--title));
 }
-.edit-panel .edit-delete {
+.edit-panel .edit-delete, .delete-topic-dialog .edit-delete {
   color: var(--alert-text);
   border-color: var(--unread);
   background: transparent;
 }
-.edit-confirm p {
-  margin: 4px 0 0;
-  font-size: 0.78125rem;
-  color: var(--title);
-}
+
 
 /* ---- Connection dots: hidden (not in our design) ---- */
 .mindmap .react-flow__handle {
@@ -551,3 +550,14 @@ html[data-a11y-reducemotion=true] .mindmap .edit-failed { animation: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.delete-topic-dialog {
+  max-width: min(27rem, calc(100vw - 2rem)); padding: 1.35rem;
+  background: var(--color-bg-card); color: var(--color-text);
+  border: 1px solid var(--color-border); border-radius: 1rem;
+  margin: auto; overflow-wrap: anywhere;
+}
+.delete-topic-dialog::backdrop { background: rgb(12 27 26 / 50%); }
+.delete-topic-dialog h2 { margin: 0 0 1.25rem; font-size: 1.15rem; line-height: 1.45; }
+.delete-topic-dialog .edit-actions { justify-content: flex-end; }
+.delete-topic-dialog button { min-height: 42px; }

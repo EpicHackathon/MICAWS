@@ -16,6 +16,7 @@ type Props = {
   panelOpen: boolean;
   reset: () => void;
   reveal: (at: Point, ratio: number) => void;
+  preview: (id: string | null) => void;
 };
 
 const limit = (zoom: number) => Math.max(.1, Math.min(3, zoom));
@@ -25,7 +26,7 @@ function around(view: Viewport, zoom: number, from: Point, to = from) {
 }
 
 // One owner for map camera motion. React Flow still controls native gestures.
-export default function MapCamera({ camera, scene, content, target, panelOpen, reset, reveal }: Props) {
+export default function MapCamera({ camera, scene, content, target, panelOpen, reset, reveal, preview }: Props) {
   const marker = useRef<HTMLSpanElement>(null);
   const { getViewport, setViewport, viewportInitialized } = useReactFlow();
   const width = useStore(state => state.width);
@@ -37,8 +38,8 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
   // Rapid consecutive button presses compose against the pending destination.
   const destination = useRef<Viewport | null>(null);
   const lastZoom = useRef(1);
-  const handlers = useRef({ reset, reveal });
-  handlers.current = { reset, reveal };
+  const handlers = useRef({ reset, reveal, preview });
+  handlers.current = { reset, reveal, preview };
   const stop = () => {
     cancelAnimationFrame(animation.current);
     destination.current = null;
@@ -123,11 +124,27 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
       zoomed({ x: (center.x - view.x) / view.zoom, y: (center.y - view.y) / view.zoom }, next);
       move(next, 150);
     }
+    // Allow crossing the gap between a parent and its preview without
+    // collapsing the branch under the pointer.
+    let exitTimer: number | undefined;
+    function leave() {
+      if (exitTimer !== undefined) return;
+      exitTimer = window.setTimeout(() => {
+        exitTimer = undefined;
+        handlers.current.preview(null);
+      }, 260);
+    }
     function hover(event: PointerEvent) {
-      if (event.buttons || event.pointerType === 'touch' || destination.current ||
-          !(event.target as Element).closest('.react-flow__node')) return;
+      if (event.buttons || event.pointerType === 'touch' || destination.current) return;
+      const node = (event.target as Element).closest('.react-flow__node:not(.branch-leaving)');
+      if (!node) { leave(); return; }
+      window.clearTimeout(exitTimer);
+      exitTimer = undefined;
       const view = getViewport();
-      if (view.zoom <= baseline.current * 1.06) return;
+      if (view.zoom <= baseline.current * 1.06) {
+        handlers.current.preview(node.getAttribute('data-id'));
+        return;
+      }
       const box = canvas!.getBoundingClientRect();
       handlers.current.reveal({
         x: (event.clientX - box.left - view.x) / view.zoom,
@@ -135,12 +152,15 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
       }, view.zoom / baseline.current);
     }
     canvas.addEventListener('pointermove', hover);
+    canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('click', controls, true);
     canvas.addEventListener('wheel', interrupt, { passive: true, capture: true });
     return () => {
       stop();
       camera.current = null;
       canvas.removeEventListener('pointermove', hover);
+      canvas.removeEventListener('pointerleave', leave);
+      window.clearTimeout(exitTimer);
       canvas.removeEventListener('click', controls, true);
       canvas.removeEventListener('wheel', interrupt, true);
     };

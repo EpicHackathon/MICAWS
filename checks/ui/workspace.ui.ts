@@ -187,6 +187,94 @@ const cameraView = (page: Page) => page.locator('.react-flow__viewport').evaluat
   return { zoom: m.a, x: (area.width / 2 - m.e) / m.a, y: (area.height / 2 - m.f) / m.a };
 });
 
+test('centered live toolbar keeps Map only with editing tools above the canvas', async ({page}, info) => {
+  const bar = page.getByRole('group', {name:'Map controls', exact:true});
+  await expect(bar.locator('.focus-switch')).toBeVisible();
+  await loadSample(page);
+  await expect(bar.locator('[data-shortcut=edit]')).toBeVisible();
+  await expect(bar.locator('.focus-switch')).toBeVisible();
+  const header = (await page.locator('.live-nav').boundingBox())!;
+  const box = (await bar.boundingBox())!;
+  expect(Math.abs(box.x + box.width/2 - page.viewportSize()!.width/2)).toBeLessThan(2);
+  expect(box.y - header.y - header.height).toBeGreaterThanOrEqual(-1);
+  expect(box.y - header.y - header.height).toBeLessThan(16);
+  expect((await page.locator('.map-canvas').boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height - 1);
+  expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  await page.screenshot({path:info.outputPath('toolbar.png')});
+  await button(page,'Map only').press('Enter');
+  await expect(bar.locator('[data-shortcut=edit]')).toBeHidden();
+  await expect(button(page,'Exit map only')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(button(page,'Edit')).toBeVisible();
+});
+
+test('hover at fit zoom reveals children and root focus preserves readable typography', async ({ page }, info) => {
+  await loadSample(page);
+  for (const layout of ['Tree','Linear','Bubble']) {
+    await button(page,layout).click();
+    await page.waitForTimeout(680);
+    const before = await cameraView(page);
+    await topic(page,'stack').hover();
+    const child = topic(page,'stack-react');
+    await expect(child).toHaveClass(/zoom-detail/);
+    await expect(child).toHaveCSS('opacity','1');
+    await expect(child).toBeInViewport();
+    await child.hover({timeout:5000});
+    await page.waitForTimeout(350);
+    await expect(child).toBeVisible();
+    expect(await cameraView(page)).toEqual(before);
+    await topic(page,'data').hover();
+    await expect(topic(page,'data-transcript')).toBeVisible();
+    await expect(child).toHaveCount(0);
+    await button(page,layout).hover();
+    await expect(topic(page,'data-transcript')).toHaveCount(0);
+    const root = topic(page,'project');
+    const color = await root.evaluate(el=>getComputedStyle(el).color);
+    const font = await root.evaluate(el=>getComputedStyle(el).fontSize);
+    await root.click();
+    await expect(root.locator('.node-title')).toHaveCSS('color',color);
+    await expect(root.locator('.node-title')).toHaveCSS('font-size',font);
+    await expect(root.locator('.node-summary')).toHaveCSS('color',color);
+    await page.waitForTimeout(650);
+    if (layout === 'Tree') await page.screenshot({path:info.outputPath('root.png')});
+    await button(page,'← Back').click();
+  }
+});
+
+test('Backspace confirms selected branch deletion, protects drafts and supports undo', async ({ page }) => {
+  await loadSample(page);
+  const stack = topic(page,'stack');
+  const confirm = page.getByRole('dialog', { name: /Delete “Tech Stack”/ });
+  await stack.click();
+  await expect(stack).toHaveClass(/is-focus/);
+  await page.keyboard.press('Backspace');
+  await expect(confirm).toContainText('topics inside');
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeHidden();
+  await button(page,'← Back').click();
+  await page.waitForTimeout(650);
+  await stack.dblclick();
+  await expect(page.locator('.edit-panel')).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await expect(confirm).toBeVisible();
+  await button(page,'Cancel').click();
+  const title = page.locator('#edit-node-title');
+  await title.fill('Test');
+  await title.press('Backspace');
+  await expect(title).toHaveValue('Tes');
+  await expect(confirm).toBeHidden();
+  await button(page,'Delete').focus();
+  await page.keyboard.press('Backspace');
+  await expect(confirm).toBeVisible();
+  await button(page,'Yes, delete').click();
+  await expect(stack).toHaveCount(0);
+  await button(page,'Undo').click();
+  await expect(stack).toBeVisible();
+  await page.locator('.react-flow__pane').click({position:{x:8,y:8}});
+  await page.keyboard.press('Backspace');
+  await expect(confirm).toHaveCount(0);
+});
+
 test('manual zoom reveals nearby children gradually and Fit map restores the overview', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await loadSample(page);
@@ -516,7 +604,7 @@ test('map background and controls — dotted canvas, fullscreen and fit', async 
   expect(left, 'Zoom controls left inset').toBeLessThanOrEqual(20);
   expect(bottom, 'Zoom controls bottom inset').toBeGreaterThanOrEqual(0);
   expect(bottom, 'Zoom controls bottom inset').toBeLessThanOrEqual(20);
-  const toolbar = await page.locator('.map-controls').boundingBox();
+  const toolbar = await page.locator('.mindmap:fullscreen .map-controls').boundingBox();
   expect(box!.y, 'Canvas starts below the fullscreen toolbar').toBeGreaterThanOrEqual(toolbar!.y + toolbar!.height - 1);
   const nodes = page.locator('.react-flow__node');
   await expect(topic(page, 'project')).toBeVisible();

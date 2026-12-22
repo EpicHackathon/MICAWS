@@ -5,15 +5,15 @@ export default function DescriptionPermission({ nodes, allowed, onChange }: {
 }) {
   if (!nodes.length) return null;
   return (
-    <label className="field-label">Topic description permissions
+    <label className="field-label"><span className="canvas-sr">Topic description permissions</span>
       <select value="" onChange={event => {
         const id = event.target.value;
         if (id) onChange(id, !allowed.has(id));
       }}>
-        <option value="">Choose a topic to change permission</option>
+        <option value="">Topic permissions</option>
         {nodes.map(node => (
           <option key={node.id} value={node.id}>
-            {node.label} · {allowed.has(node.id) ? 'Protect description' : 'Allow AI to develop description'}
+            {node.label} Â· {allowed.has(node.id) ? 'Protect description' : 'Allow AI to develop description'}
           </option>
         ))}
       </select>

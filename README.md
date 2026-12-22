@@ -184,6 +184,7 @@ Press **Shift + /** (**?** on US keyboards) or open **Keyboard shortcuts** under
 | Default | Action |
 | --- | --- |
 | D | Toggle Map only in the live workspace |
+| Backspace | Review deletion of a selected topic and its descendants. Cancel with Escape or confirm with Yes, delete. |
 | E / A / F | Toggle Edit, toggle Show all, fit the map |
 | 1 / 2 / 3 | Tree, Linear, Bubble |
 | = or + | Zoom in (both keys share one binding) |
@@ -198,6 +199,10 @@ Press **Shift + /** (**?** on US keyboards) or open **Keyboard shortcuts** under
 Shortcuts follow available controls and pause in text fields, menus and media controls. Save topic also works in the topic title and summary. It can use Ctrl+Enter, Ctrl+Shift+Enter or Meta+Enter (Command+Enter on Mac). Fullscreen keeps Escape for the browser. Other actions accept letters, Shift with a letter, digits, = or +, − or ?.
 
 ## Accessibility and reading
+
+The live workspace groups map styles, editing controls and **Map only** in a centered toolbar below the header. While browsing Big picture, hover over a topic to preview its hidden children immediately, even at normal zoom. Move onto the children to keep them visible. Move away to dismiss the preview. Click to open a branch or double-click to edit.
+
+With editing access, click or double-click a topic to select it. **Backspace** asks before deleting the branch. In a text field it edits text normally. **Undo** can restore a deleted branch.
 
 Use **Accessibility & language** in live meetings or **Accessibility & reading** in saved meetings. Larger text increases workspace lettering by 50%, including map labels and controls. Other options include
 stronger contrast and reduced motion. Preferences are saved only

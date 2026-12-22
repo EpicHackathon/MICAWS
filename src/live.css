@@ -213,23 +213,33 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
 .live-shell .meeting-map-area .mindmap-empty { overflow: auto; padding: 1rem; }
 .live-shell .mindmap-empty > div { margin: auto; max-width: 28rem; }
 .live-shell .mindmap .map-canvas .react-flow { background: transparent; }
-.live-shell .panel-heading { padding: .55rem .85rem; justify-content: flex-start; }
-.live-shell .panel-heading .focus-switch, .live-shell .map-controls {
+.live-shell .panel-heading { padding: 0; }
+.live-shell .map-controls {
   border: 1px solid var(--color-border); background: var(--color-bg-card); text-decoration: none;
   box-shadow: var(--canvas-shadow); border-radius: .85rem;
 }
-.live-shell .panel-heading .focus-switch { margin-left: auto; padding-inline: .9rem; }
+.live-map-tools { margin: .5rem auto; }
+.live-map-tools .map-commands { display: contents; }
+.live-map-tools .field-label { margin: 0; max-width: 100%; min-width: 0; }
+.live-map-tools select {
+  width: 10.5rem; max-width: 100%; margin: 0; min-height: 36px;
+  font-size: .87rem; padding: .35rem; text-transform: none; letter-spacing: normal;
+}
+.live-map-tools [role=status] { font-size: .82rem; }
+.live-shell:has(.mindmap:fullscreen) .live-map-tools,
+.live-shell[data-map-only=true] .live-map-tools > :not(.focus-switch),
+.live-shell[data-map-only=true] .live-map-tools::before { display: none; }
 .live-shell .map-controls {
   box-shadow: 0 1px 3px #102e2315; align-self: center; justify-content: center; width: fit-content; max-width: calc(100% - 1rem);
   max-height: 30%; overflow: auto; flex-shrink: 0;
 }
 .live-shell .map-controls button { min-height: 36px; padding: .4rem .7rem; font-size: .87rem; }
 .live-shell .map-controls .style-switch { order: -1; }
-.live-shell .map-controls > button {
+.live-shell .map-controls button:not(.style-switch *) {
   background: transparent; color: var(--color-text); border: 1px solid transparent; border-radius: .6rem;
 }
-.live-shell .map-controls > button:hover { background: var(--color-bg-muted); }
-.live-shell .map-controls > button[aria-pressed=true] { background: var(--color-btn-primary); color: var(--color-btn-primary-text); }
+.live-shell .map-controls button:not(.style-switch *):hover { background: var(--color-bg-muted); }
+.live-shell .map-controls button:not(.style-switch *)[aria-pressed=true] { background: var(--color-btn-primary); color: var(--color-btn-primary-text); }
 .live-shell .style-switch { background: var(--color-bg-muted); border-color: transparent; }
 .live-shell .style-switch button { color: var(--color-text); }
 .live-shell .style-switch button[aria-pressed=true] { color: var(--color-heading); background: var(--color-bg-card); }
@@ -274,7 +284,7 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
   .live-session { margin-bottom: .45rem; gap: .4rem; flex-wrap: wrap; justify-content: center; }
   .live-session button { padding: .5rem .75rem; }
   .live-heading { padding: 0; }
-  .live-shell .panel-heading { padding: .3rem .5rem; }
+  .live-shell .live-map-tools { margin-block: .3rem; }
   .live-shell .map-controls button { padding: .35rem .5rem; }
 }
 @media(max-width: 620px) {
@@ -307,9 +317,9 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
   }
   .live-session .control-panel button { flex: auto; }
   .live-shell .map-controls .style-switch { order: -2; }
-  .live-shell .map-controls::before { content: ""; order: -1; flex-basis: 100%; height: 0; }
+  .live-shell .map-controls:has(.style-switch)::before { content: ""; order: -1; flex-basis: 100%; height: 0; }
   .live-shell .map-controls { row-gap: 2px; }
-  .live-shell .map-controls > button { padding-inline: .45rem; }
+  .live-shell .map-controls button:not(.style-switch *) { padding-inline: .45rem; }
 }
 
 @media (max-width: 960px) {
@@ -320,9 +330,9 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
     padding-right: 0;
   }
   .live-shell .canvas-workspace { min-height: 24rem; }
-  .live-shell .canvas-workspace:has(.mindmap) { min-height: 34rem; }
+  .live-shell .canvas-workspace:has(.mindmap) { min-height: 23rem; }
   .live-shell[data-map-only=false] .canvas-workspace:has(.live-dock:not([hidden])) { min-height: 37rem; }
-  .live-shell[data-map-only=false] .canvas-workspace:has(.mindmap):has(.live-dock:not([hidden])) { min-height: 44rem; }
+  .live-shell[data-map-only=false] .canvas-workspace:has(.mindmap):has(.live-dock:not([hidden])) { min-height: 32rem; }
   .live-shell .mindmap:not(:fullscreen) .map-controls { max-height: max(98px, 38%); }
   .live-shell .map-editor-scroll { max-height: min(40%, max(9rem, calc(100% - 19rem))); }
   .live-shell .map-canvas { min-height: 7.5rem; }
