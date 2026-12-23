@@ -794,12 +794,17 @@ test('topic text keeps its proportions throughout zoom in and out', async ({ pag
   // Check the composed text transform, including the card and the camera.
   // A computed font-size alone misses stretching on an ancestor.
   await page.evaluate(() => {
-    document.addEventListener('animationstart', event => {
-      const card = event.target as HTMLElement;
-      if (event.animationName !== 'expand-topic' || !card.matches('.react-flow__node.branch-focus[data-id]')) return;
+    // The first animationstart event may arrive after a busy first paint.
+    // Start observing when React Flow installs the class instead.
+    let active: Element | null = null;
+    const observer = new MutationObserver(() => {
+      const card = document.querySelector('.react-flow__node.branch-focus[data-id]');
+      if (!card || card === active) return;
+      active = card;
       const frames: { ratio: number; size: number }[] = [];
       function sample() {
-        if (!card.classList.contains('branch-focus')) {
+        if (!card?.isConnected || !card.classList.contains('branch-focus')) {
+          active = null;
           document.body.dataset.textScale = JSON.stringify(frames);
           return;
         }
@@ -818,6 +823,7 @@ test('topic text keeps its proportions throughout zoom in and out', async ({ pag
       }
       sample();
     });
+    observer.observe(document.querySelector('.react-flow__nodes')!, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   });
   const check = async (id: string, enter: boolean) => {
     const direction = (enter ? 'enter ' : 'leave ') + id;
@@ -934,14 +940,37 @@ test('returning from branches and switching overview modes crossfades both layou
       const viewport = document.querySelector<HTMLElement>('.react-flow__viewport')!;
       const samples: number[][] = [];
       viewport.dataset.samples = '[]';
+      delete viewport.dataset.fadeStops;
       const start = performance.now();
       function sample() {
         const old = viewport.querySelector('.previous-map');
         const next = viewport.querySelector('[data-id="' + incoming + '"].branch-arriving');
         const card = old?.querySelector<HTMLElement>('.react-flow__node');
         if (old && next && card && old.textContent?.includes(outgoing)) {
+          const live = viewport.querySelector('.branch-focus[data-id]') ?? next;
+          const layer = (el: Element) => Number.parseInt(getComputedStyle(el).zIndex) || 0;
+          // A loaded machine can skip the entire middle of a 560ms animation.
+          // Inspect the actual CSS effects at shared times, then restore the
+          // original playheads before paint. Keep sampling the live camera.
+          if (!viewport.dataset.fadeStops) {
+            const fade = (el: Element, name: string) => el.getAnimations().find(a =>
+              a instanceof CSSAnimation && a.animationName === name);
+            const hide = fade(old, 'branch-depart'), show = fade(next, 'branch-crossfade');
+            if (hide && show) {
+              const original = [hide.currentTime, show.currentTime];
+              try {
+                viewport.dataset.fadeStops = JSON.stringify([0, 280, 550].map(time => {
+                  hide.currentTime = show.currentTime = time;
+                  return [Number(getComputedStyle(old).opacity), Number(getComputedStyle(next).opacity)];
+                }));
+              } finally {
+                [hide.currentTime, show.currentTime] = original;
+              }
+            }
+          }
           samples.push([Number(getComputedStyle(old).opacity), Number(getComputedStyle(next).opacity),
-            new DOMMatrix(getComputedStyle(viewport).transform).a, card.offsetLeft, card.offsetTop]);
+            new DOMMatrix(getComputedStyle(viewport).transform).a, card.offsetLeft, card.offsetTop,
+            layer(old) - layer(live)]);
           viewport.dataset.samples = JSON.stringify(samples);
         }
         if ((old || !samples.length) && performance.now() - start < 3500) requestAnimationFrame(sample);
@@ -954,13 +983,17 @@ test('returning from branches and switching overview modes crossfades both layou
     await settle();
     const frames = JSON.parse((await viewport.getAttribute('data-samples'))!) as number[][];
     expect(frames.every(([, , , x, y]) => x === 0 && y === 0)).toBe(true);
+    expect(frames.every(frame => frame[5] < 0), 'Fading connectors stay behind live cards').toBe(true);
     if (incoming === 'project' && outgoing === 'React frontend') {
       expect(new Set(frames.map(frame => frame[2])).size).toBeGreaterThan(1);
     }
-    expect(frames.some(([a,b]) => a > .1 && a < .9 && b > .1 && b < .9),
-      incoming + ' crossfades with ' + outgoing + JSON.stringify(frames)).toBe(true);
-    expect(frames[0][0]).toBeGreaterThan(frames.at(-1)![0]);
-    expect(frames[0][1]).toBeLessThan(frames.at(-1)![1]);
+    const stops = JSON.parse((await viewport.getAttribute('data-fade-stops')) ?? '[]');
+    expect(stops, incoming + ' crossfades with ' + outgoing).toHaveLength(3);
+    for (const [i, opacity] of [1, .5, 0].entries()) {
+      expect(stops[i][0]).toBeCloseTo(opacity, 2);
+      expect(stops[i][1]).toBeCloseTo(1 - opacity, 2);
+    }
+    expect(frames.every(([a,b]) => Math.abs(a + b - 1) < .05)).toBe(true);
   }
   const stack = topic(page, 'stack'), detail = topic(page, 'stack-openai');
   await stack.click();

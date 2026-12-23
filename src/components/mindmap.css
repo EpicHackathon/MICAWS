@@ -498,7 +498,9 @@
   pointer-events: none;
 }
 .mindmap .branch-leaving { pointer-events: none; }
-.mindmap .previous-map { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+/* The portal follows the live nodes in DOM order. Keep its fading paths
+   behind the returning topic inside the viewport's stacking context. */
+.mindmap .previous-map { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; }
 .mindmap .previous-map > svg { position: absolute; top: 0; left: 0; }
 .mindmap .previous-map .react-flow__node.branch-leaving { top: 0; left: 0; opacity: 1; animation: none; transition: none; }
 .mindmap .previous-map[data-expanded=false] .shape-main { font-size: 1.24rem; }

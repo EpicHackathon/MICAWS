@@ -2,7 +2,7 @@
 
 ## Unpushed
 
-- Fixed stretched topic text during branch zooms in both directions.
+- Fixed stretched topic text during branch zooms in both directions and kept fading connectors behind returning cards.
 
 - Added a Windows launcher that starts missing local services and opens MICAWS in developer mode.
 
