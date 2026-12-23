@@ -64,6 +64,21 @@ export function RoutedEdge({ id, data }: { id: string; data?: Record<string, unk
   const listeners = useContext(Listeners);
   const group = useRef<SVGGElement>(null);
   const path = String(data?.path ?? '');
+  const previous = useRef(path);
+  const motion = useRef<Animation | null>(null);
+  // Override the painted waveform only while a Bubble preview moves its
+  // endpoints. Audio continues underneath and resumes at the current phase.
+  useLayoutEffect(() => {
+    const line = group.current?.querySelector<SVGPathElement>('.react-flow__edge-path');
+    const from = previous.current;
+    previous.current = path;
+    const active = motion.current?.playState === 'running';
+    const start = active && line ? getComputedStyle(line).d : `path("${from}")`;
+    motion.current?.cancel();
+    if (!line || !data?.glide || from === path || prefersReducedMotion()) return;
+    motion.current = line.animate([{ d: start }, { d: `path("${path}")` }],
+      { id: 'bubble-route', duration: 220, easing: 'ease-in-out' });
+  }, [path, data?.glide]);
   const source = data?.sourceSize as { width: number; height: number };
   const target = data?.targetSize as typeof source;
   const turns = data?.turns as { x: number; y: number }[] | undefined;

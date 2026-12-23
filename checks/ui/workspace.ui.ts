@@ -2237,3 +2237,131 @@ test('live changes invalidate a pending deletion and allow a fresh review', asyn
   await button(page,'Cancel').click();
   await expect(topic(page,'stack-react')).toBeVisible();
 });
+
+test('Bubble preview moves cards and connectors together on hover and dismissal', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  const extras = page.locator('.live-extras summary');
+  await extras.click();
+  await page.locator('.sample-audio audio').press('Space');
+  await extras.click();
+  await button(page, 'Bubble').click();
+  await expect(page.locator('[data-pulse]').first()).toBeAttached();
+  const stack = topic(page, 'stack');
+  const root = topic(page, 'project');
+  await expect(stack).toBeVisible();
+  await page.waitForTimeout(750);
+  for (const opening of [true, false]) {
+    // Capture both transitions before a slow browser can skip the middle frames.
+    await root.evaluate(el => {
+      const observer = new MutationObserver(() => {
+        const line = document.querySelector('.react-flow__edge-path') as SVGPathElement;
+        if (!line) return;
+        const move = el.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === 'transform');
+        const route = line.getAnimations().find(a => a.id === 'bubble-route');
+        if (!move || !route) return;
+        observer.disconnect();
+        const samples = [0, .5, 1].map(t => {
+          for (const animation of [move, route]) {
+            animation.pause();
+            animation.currentTime = t * Number(animation.effect!.getTiming().duration);
+          }
+          const box = el.getBoundingClientRect();
+          const point = line.getPointAtLength(0).matrixTransform(line.getScreenCTM()!);
+          const x = box.x + box.width / 2, y = box.y + box.height / 2;
+          return { x, y, error: Math.hypot(x - point.x, y - point.y) };
+        });
+        move.finish();
+        route.finish();
+        el.setAttribute('data-motion-samples', JSON.stringify(samples));
+      });
+      el.removeAttribute('data-motion-samples');
+      observer.observe(el.closest('.react-flow__viewport')!, { subtree: true, attributes: true });
+    });
+    if (opening) await stack.hover();
+    else await page.keyboard.press('Escape');
+    await expect(root).toHaveAttribute('data-motion-samples', /error/);
+    const [a, mid, b] = JSON.parse((await root.getAttribute('data-motion-samples'))!);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1);
+    expect(Math.hypot(mid.x - (a.x + b.x)/2, mid.y - (a.y + b.y)/2)).toBeLessThan(1);
+    expect(Math.max(a.error, mid.error, b.error)).toBeLessThan(2);
+  }
+});
+
+test('Tree gives Team Roles and Tech Stack the same camera timing in both directions', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  await expect(topic(page, 'roles')).toBeVisible();
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 60_000);
+  await page.clock.runFor(800);
+  const overview = await cameraView(page);
+  for (const id of ['roles', 'stack']) {
+    for (const entering of [true, false]) {
+      const before = await cameraView(page);
+      const control = entering ? topic(page, id) : page.locator('[data-shortcut="back"]');
+      await control.dispatchEvent('click', { detail: 0 });
+      await page.clock.runFor(288);
+      const middle = await cameraView(page);
+      await page.clock.runFor(320);
+      const end = await cameraView(page);
+      await page.clock.runFor(320);
+      expect((await cameraView(page)).zoom).toBeCloseTo(end.zoom, 4);
+      expect((middle.zoom - before.zoom) / (end.zoom - before.zoom), id).toBeCloseTo(.5, 1);
+      if (!entering) expect(end.zoom).toBeCloseTo(overview.zoom, 4);
+    }
+  }
+});
+
+test('rapid branch clicks preserve the camera destination and Back history', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  const stack = topic(page, 'stack');
+  const back = button(page, '← Back');
+  const overview = ['project', 'stack', 'data', 'roles', 'timeline', 'errors', 'demo', 'quiz'];
+  const branch = ['stack', 'stack-react', 'stack-openai', 'stack-flow', 'openai-whisper', 'openai-gpt'];
+  const transitions = page.locator('.branch-focus, .branch-leaving, .branch-arriving, .previous-map');
+  await stack.click();
+  await expectTopics(page, branch);
+  await expect(transitions).toHaveCount(0);
+  const destination = await cameraView(page);
+  await back.click();
+  await expectTopics(page, overview);
+  await expect(transitions).toHaveCount(0);
+
+  async function clickDuringEntry(id: string) {
+    await stack.click();
+    // Playwright's ordinary click waits for the card to stop moving.
+    await page.waitForFunction(child => {
+      const el = document.querySelector<HTMLElement>('.branch-arriving[data-id="' + child + '"]');
+      if (!el || !document.querySelector('.branch-focus[data-id="stack"]')) return false;
+      const init = { bubbles: true, isPrimary: true, pointerType: 'mouse', button: 0 };
+      el.dispatchEvent(new PointerEvent('pointerdown', init));
+      el.dispatchEvent(new PointerEvent('pointerup', init));
+      el.dispatchEvent(new MouseEvent('click', { ...init, detail: 1 }));
+      return true;
+    }, id);
+  }
+
+  await clickDuringEntry('stack-react');
+  await expectTopics(page, branch);
+  await expect(transitions).toHaveCount(0);
+  await expect.poll(async () => {
+    const view = await cameraView(page);
+    return Math.max(Math.abs(view.zoom - destination.zoom) * 100, Math.abs(view.x - destination.x), Math.abs(view.y - destination.y));
+  }).toBeLessThan(1);
+  await back.click();
+  await expectTopics(page, overview);
+  await expect(transitions).toHaveCount(0);
+
+  await clickDuringEntry('stack-openai');
+  await expectTopics(page, ['stack-openai', 'openai-whisper', 'openai-gpt']);
+  await back.click();
+  await expect(stack).toHaveClass(/is-focus/);
+  await back.click();
+  await expectTopics(page, overview);
+  await expect(transitions).toHaveCount(0);
+  await expect(back).toHaveCount(0);
+  await expect(page.locator('.edit-panel')).toHaveCount(0);
+});

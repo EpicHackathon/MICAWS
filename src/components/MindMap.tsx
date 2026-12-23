@@ -25,7 +25,7 @@ import React, { useState, useEffect, useRef, useMemo, useLayoutEffect } from 're
 import { ReactFlow, Controls, ViewportPortal } from '@xyflow/react';
 import { RoutedEdge } from './ConnectorAudio';
 import type { MapHistory } from './useMapHistory';
-import MapCamera, { type Camera } from './MapCamera';
+import MapCamera, { BRANCH_MS, type Camera } from './MapCamera';
 import '@xyflow/react/dist/style.css';
 import './mindmap.css';
 import { moveNode, editNode, deleteNode, deletionScope, subtreeIds, placeBeside, addNode } from '../shared/mapEdits.js';
@@ -52,7 +52,7 @@ function TopicCopy({ from, children }: { from?: Caption; children: React.ReactNo
     const animation = title.animate([
       { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.font / to.font})` },
       { transform: 'none' },
-    ], { duration: 560, easing: 'cubic-bezier(.45,0,.55,1)' });
+    ], { id: 'branch-title', duration: BRANCH_MS, easing: 'cubic-bezier(.45,0,.55,1)' });
     return () => animation.cancel();
   }, [from]);
   return <div className="topic-copy" ref={copy}>{children}</div>;
@@ -722,6 +722,8 @@ export default function MindMap({
     }
     return turns;
   }, [routes, mapStyle]);
+  const glide = mapStyle === 'bubble' && !top && !fullView && !snapshot && !editMode && !dragSource.current &&
+    (!!revealId || !!leaving?.nodes.some(n => n.className?.includes('hover-detail')));
   const drawnEdges = routes.map(({ edge, points }) => {
     const base = basePositions.get(edge.source)!, pos = positions.get(edge.source)!;
     if (mapStyle !== 'bubble' && dragPos && (edge.source === dragPos.id || edge.target === dragPos.id)) {
@@ -739,7 +741,7 @@ export default function MindMap({
     const path = routed.map((p,i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
     const turns = junctions.get(edge.source);
     return { ...edge, type: 'routed', className: snapshot || (focusId && leaving) ? 'branch-arriving' : revealClass(edge.source),
-      data: { path, points: routed, turns, sourceSize: size.get(edge.source), targetSize: size.get(edge.target) } };
+      data: { path, points: routed, turns, glide, sourceSize: size.get(edge.source), targetSize: size.get(edge.target) } };
   });
 
   const sides = LINE_SIDES[mapStyle];
@@ -872,6 +874,7 @@ export default function MindMap({
   }
 
   function handleNodeDragStart(event: MouseEvent | TouchEvent, node: Node) {
+    camera.current?.interrupt();
     cancelNavigation();
     window.clearTimeout(holdTimer.current);
     if (onEdit && editingId === node.id) setEditMode(true);
@@ -881,6 +884,8 @@ export default function MindMap({
     initialLocations.current = rootLocations;
     const pointer = 'changedTouches' in event ? event.changedTouches[0] : event;
     if (!editMode && mapStyle === 'bubble' && dragStart.current && flow.current) {
+      // Keep the hovered card under the pointer until a drag actually starts.
+      if (node.id === revealId) setPeek(null);
       const start = flow.current.screenToFlowPosition(dragStart.current), p = positions.get(node.id)!, ns = size.get(node.id)!;
       orbitGrab.current = { x: p.x + ns.width / 2 - start.x, y: p.y + ns.height / 2 - start.y };
     }
@@ -1079,10 +1084,25 @@ export default function MindMap({
     style: { ...preview.source.style, opacity: 0, pointerEvents: 'none' },
   } : null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!leaving) return;
-    const timer = window.setTimeout(() => setLeaving(null), focusId || leaving.snapshot ? 560 : 240);
-    return () => window.clearTimeout(timer);
+    const flight = focusId || leaving.snapshot;
+    let timer: number;
+    // React Flow can mount the new cards after the camera is scheduled.
+    // Use the first paint for both animation clocks, including on a busy tab.
+    const raf = requestAnimationFrame(() => {
+      if (flight) {
+        const start = document.timeline.currentTime;
+        for (const animation of frame.current?.getAnimations({ subtree: true }) ?? []) {
+          if (animation.id === 'branch-title' || (animation instanceof CSSAnimation &&
+            ['branch-depart', 'branch-crossfade', 'expand-topic', 'topic-size'].includes(animation.animationName))) {
+            animation.startTime = start;
+          }
+        }
+      }
+      timer = window.setTimeout(() => setLeaving(null), flight ? BRANCH_MS : 240);
+    });
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(timer); };
   }, [leaving, focusId]);
 
   // Keep the target still until a second press can claim the click for editing.
@@ -1103,7 +1123,8 @@ export default function MindMap({
   }
 
   function handleNodeClick(_event: React.MouseEvent, node: Node) {
-    cancelNavigation();
+    // A leaf click selects without interrupting an in-progress camera flight.
+    window.clearTimeout(pendingExplore.current);
     if (suppressClick.current && _event.detail > 0) { suppressClick.current = false; return; }
     if (onEdit) selectEdit(node.id);
     if (editMode) {
@@ -1116,6 +1137,9 @@ export default function MindMap({
     else explore();
 
     function explore() {
+      // A delayed click can outlive a preview when the pointer changes branch.
+      const current = flow.current?.getNode(node.id);
+      if (!current || current.className?.includes('branch-leaving')) return;
       setEditingId(null);
       onSelectNode?.(node.id);
       markRead([node.id]);
@@ -1130,7 +1154,7 @@ export default function MindMap({
           setLeaving({
             caption: previousCaption(node.id),
             nodes: flowNodes.filter(n => !keep.has(n.id)).map(n => ({
-              ...n, className: n.className + ' branch-leaving zoom-outgoing', draggable: false, focusable: false,
+              ...n, className: n.className.replace(/branch-(focus|arriving)/g, '') + ' branch-leaving zoom-outgoing', draggable: false, focusable: false,
             })),
             edges: drawnEdges.filter(e => !keep.has(e.source) || !keep.has(e.target)).map(e => ({ ...e, className: 'branch-leaving zoom-outgoing' })),
           });
@@ -1249,16 +1273,15 @@ export default function MindMap({
     <div
       className={`mindmap mindmap-${mapStyle}${compact ? ' mindmap-outline' : ''}${editMode ? ' editing' : ''}`}
       data-preview-open={!!revealId && !editingId || undefined}
+      data-preview-motion={glide || undefined}
+      style={{ '--branch-duration': BRANCH_MS + 'ms' } as React.CSSProperties}
       data-can-delete={canDelete || undefined} data-show-all={!!fullView} ref={frame}
       onPointerDownCapture={event => {
-        if ((event.target as Element).closest('.react-flow__pane,.react-flow__node')) camera.current?.interrupt();
+        if ((event.target as Element).matches('.react-flow__pane')) camera.current?.interrupt();
         window.clearTimeout(pendingExplore.current);
         window.clearTimeout(holdTimer.current);
         suppressClick.current = false;
         const id = (event.target as Element).closest('.react-flow__node')?.getAttribute('data-id');
-        // Hover may expand the bubble radius to make room for preview cards.
-        // Drop that temporary radius before React Flow measures an orbit drag.
-        if (peek && mapStyle === 'bubble' && id === revealId) setPeek(null);
         if (id && id !== focusId && onEdit && !editMode && event.button === 0 && event.isPrimary) {
           holdTimer.current = window.setTimeout(() => {
             suppressClick.current = true;
@@ -1392,7 +1415,7 @@ export default function MindMap({
             }}/>
           </ViewportPortal>}
           {snapshot && leaving && <ViewportPortal>
-            <div className="previous-map zoom-outgoing" data-expanded={snapshot.fullView} aria-hidden="true" inert>
+            <div key={snapshot.pivot ?? String(snapshot.fullView)} className="previous-map zoom-outgoing" data-expanded={snapshot.fullView} aria-hidden="true" inert>
               <svg width="1" height="1" overflow="visible">
                 {leaving.edges.map(e => <path key={e.id} className="react-flow__edge-path" d={String(e.data?.path ?? '')}/>)}
               </svg>

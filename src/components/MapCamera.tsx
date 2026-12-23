@@ -3,6 +3,7 @@ import { getViewportForBounds, useReactFlow, useStore, type Viewport } from '@xy
 import { prefersReducedMotion } from '../shared/accessibility';
 import type { Box } from '../shared/mapGeometry';
 
+export const BRANCH_MS = 560;
 export type Camera = {
   interrupt: () => void;
 };
@@ -60,7 +61,8 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
       const t = Math.min(1, Math.max(0, (now - start) / duration));
       // Smooth acceleration and braking. Interpolating the whole transform
       // together keeps every world point on a straight screen-space path.
-      const k = t * t * t * (10 + t * (6 * t - 15));
+      // A gentler peak keeps more of the movement visible on long returns.
+      const k = t * t * (3 - 2 * t);
       if (t >= 1 || prefersReducedMotion()) {
         destination.current = null;
         void setViewport(to);
@@ -148,14 +150,17 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
       const factor = center.x !== old.center.x ? center.x / old.center.x
         : dock !== old.dock ? center.y / old.center.y : 1;
       const zoom = limit(view.zoom * factor);
-      move(around(view, zoom, old.center, center), factor === 1 ? 0 : 260);
+      const adjusted = around(view, zoom, old.center, center);
+      // A breadcrumb resize must not jump straight to a flight's endpoint.
+      if (destination.current && factor === 1) destination.current = adjusted;
+      else move(adjusted, factor === 1 ? 0 : 260);
       return;
     }
     if (!navigation && (manual.current || old?.content === content)) return;
     manual.current = false;
     const fit = getViewportForBounds(target, center.x * 2, center.y * 2, .1, 1, { left: '48px', right: '5%', y: '8%' });
     if (!navigation && destination.current) destination.current = fit;
-    else move(fit, !old ? 0 : navigation ? 560 : 250);
+    else move(fit, !old ? 0 : navigation ? BRANCH_MS : 250);
   }, [scene, content, width, height, panelOpen, viewportInitialized]);
   return <span hidden ref={marker}/>;
 }

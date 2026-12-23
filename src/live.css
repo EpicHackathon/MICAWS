@@ -386,19 +386,24 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
   html:not([data-a11y-reducemotion=true]) .mindmap .hover-detail:not(.branch-leaving) {
     animation: reveal-detail 260ms ease-out; transition: opacity 120ms ease-out;
   }
-  /* Match the 560ms camera flight. Explicit endpoints also cover elements
+  /* Interpolate the existing bubbles and their routes on the same clock.
+     Leave drag positions and live audio waveforms under direct control. */
+  html:not([data-a11y-reducemotion=true]) .mindmap[data-preview-motion] .react-flow__node:not(.branch-leaving, .hover-detail, .dragging) {
+    transition: transform 220ms ease-in-out;
+  }
+  /* Match the camera flight. Explicit endpoints also cover elements
      React Flow remounts without a previous computed opacity. */
   html:not([data-a11y-reducemotion=true]) .mindmap .zoom-outgoing {
     transition: none;
-    animation: branch-depart 560ms ease-in-out both;
+    animation: branch-depart var(--branch-duration) ease-in-out both;
   }
   html:not([data-a11y-reducemotion=true]) .mindmap .branch-arriving:not(.branch-leaving) {
-    animation: branch-crossfade 560ms ease-in-out both;
+    animation: branch-crossfade var(--branch-duration) ease-in-out both;
   }
   @keyframes branch-crossfade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes branch-depart { from { opacity: 1; } to { opacity: 0; } }
   html:not([data-a11y-reducemotion=true]) .mindmap .branch-focus {
-    animation: expand-topic 560ms cubic-bezier(.45,0,.55,1), topic-size 560ms cubic-bezier(.45,0,.55,1);
+    animation: expand-topic var(--branch-duration) cubic-bezier(.45,0,.55,1), topic-size var(--branch-duration) cubic-bezier(.45,0,.55,1);
     animation-composition: add, replace;
     transform-origin: center;
   }
