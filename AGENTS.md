@@ -10,6 +10,7 @@
 - Ask for clarification when the intended behavior or appearance is uncertain, including small ambiguities.
 - Look for related or parallel interactions, including the reverse of a requested action. Run any proposed companion changes by the user before implementing them.
 - For requested changes, identify the observable outcome and run checks that exercise it. Add a focused regression check when it will catch a meaningful failure that existing checks miss. Use the browser suite for user-facing interactions and appearance.
+- For visual changes, check intermediate states as well as the finished view. Exercise both directions of transitions on desktop and mobile. Use measurable browser assertions for likely visual regressions and inspect screenshots for issues those assertions miss.
 - Record standing preferences and instructions for future work in this file when the user gives them.
 - Before changing a feature, identify the existing interactions it affects and verify they still work alongside the new behavior. Ask about visual details such as connector style before changing an established design.
 - Give every new and existing button a useful popup description on hover and keyboard focus. Use aria-description with ButtonHint and check that hints appear above dialogs and fullscreen content.

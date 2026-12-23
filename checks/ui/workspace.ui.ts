@@ -788,6 +788,67 @@ test('map dragging — short moves are harmless, gaps reorder topics and roots c
   expect(Math.abs((await centerOf(child)).y - normalChild.y - dy)).toBeLessThan(2);
 });
 
+test('topic text keeps its proportions throughout zoom in and out', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  // Check the composed text transform, including the card and the camera.
+  // A computed font-size alone misses stretching on an ancestor.
+  await page.evaluate(() => {
+    document.addEventListener('animationstart', event => {
+      const card = event.target as HTMLElement;
+      if (event.animationName !== 'expand-topic' || !card.matches('.react-flow__node.branch-focus[data-id]')) return;
+      const frames: { ratio: number; size: number }[] = [];
+      function sample() {
+        if (!card.classList.contains('branch-focus')) {
+          document.body.dataset.textScale = JSON.stringify(frames);
+          return;
+        }
+        const label = card.querySelector('.topic-copy > :first-child')!;
+        let matrix = new DOMMatrix();
+        let size = parseFloat(getComputedStyle(label).fontSize);
+        for (let el: Element | null = label; el; el = el.parentElement) {
+          // Isolate title resizing from intentional camera magnification.
+          if (el.matches('.react-flow__viewport')) size *= Math.hypot(matrix.c, matrix.d);
+          const transform = getComputedStyle(el).transform;
+          if (transform !== 'none') matrix = new DOMMatrix(transform).multiply(matrix);
+          if (el.matches('.react-flow__viewport')) break;
+        }
+        frames.push({ ratio: Math.hypot(matrix.a, matrix.b) / Math.hypot(matrix.c, matrix.d), size });
+        requestAnimationFrame(sample);
+      }
+      sample();
+    });
+  });
+  const check = async (id: string, enter: boolean) => {
+    const direction = (enter ? 'enter ' : 'leave ') + id;
+    const label = topic(page, id).locator('.topic-copy > :first-child');
+    const fontSize = () => label.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    const before = await fontSize();
+    await (enter ? topic(page, id) : button(page, '← Back')).click();
+    if (id === 'stack' && !enter) {
+      await page.locator('.branch-focus[data-id="stack"]').waitFor({ state: 'attached' });
+      await page.screenshot({ path: info.outputPath('returning-topic.png') });
+    }
+    await expect(page.locator('body')).toHaveAttribute('data-text-scale', /.+/);
+    const frames: { ratio: number; size: number }[] = JSON.parse((await page.locator('body').getAttribute('data-text-scale'))!);
+    expect(frames.length).toBeGreaterThan(1);
+    expect(Math.max(...frames.map(f => Math.abs(f.ratio - 1))), direction).toBeLessThan(.01);
+    const after = await fontSize();
+    const sizes = [before, ...frames.map(f => f.size), after];
+    const travel = sizes.slice(1).reduce((sum, size, i) => sum + Math.abs(size - sizes[i]), 0);
+    expect(travel, direction + ' must not overshoot or reverse').toBeLessThanOrEqual(Math.abs(after - before) + .1);
+    if (Math.abs(after - before) > .5)
+      expect(frames.some(f => Math.abs(f.size - before) > .1 && Math.abs(f.size - after) > .1), direction).toBe(true);
+    await page.evaluate(() => { delete document.body.dataset.textScale; });
+  };
+  await check('project', true);
+  await check('project', false);
+  await check('stack', true);
+  await check('stack-openai', true);
+  await check('stack-openai', false);
+  await check('stack', false);
+});
+
 test('branch transition keeps the clicked topic anchored while the camera zooms', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await loadSample(page);

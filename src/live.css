@@ -376,6 +376,12 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
 .mindmap .hover-detail .detail-title { font-size: .609375rem; }
 .mindmap .hover-detail .detail-summary { font-size: .5390625rem; }
 .mindmap .hover-detail .more-count { font-size: .55rem; }
+.mindmap .topic-copy { position: relative; }
+.mindmap .topic-copy > :first-child { width: fit-content; }
+.mindmap .react-flow__node:not(.is-focus) .topic-copy > :first-child,
+.mindmap .shape-main .topic-copy > :first-child { margin-inline: auto; }
+@property --topic-x { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --topic-y { syntax: "<number>"; inherits: true; initial-value: 1; }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-a11y-reducemotion=true]) .mindmap .hover-detail:not(.branch-leaving) {
     animation: reveal-detail 260ms ease-out; transition: opacity 120ms ease-out;
@@ -392,12 +398,21 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
   @keyframes branch-crossfade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes branch-depart { from { opacity: 1; } to { opacity: 0; } }
   html:not([data-a11y-reducemotion=true]) .mindmap .branch-focus {
-    animation: expand-topic 560ms cubic-bezier(.45,0,.55,1);
-    animation-composition: add;
+    animation: expand-topic 560ms cubic-bezier(.45,0,.55,1), topic-size 560ms cubic-bezier(.45,0,.55,1);
+    animation-composition: add, replace;
     transform-origin: center;
   }
-  html:not([data-a11y-reducemotion=true]) .branch-focus .node-summary {
-    animation: reveal-detail 310ms 150ms ease-out both;
+  /* The card changes aspect ratio. Cancel that stretch on the copy so only
+     the camera and the title's uniform size transition scale the letters. */
+  html:not([data-a11y-reducemotion=true]) .branch-focus .topic-copy {
+    transform: scale(calc(1 / var(--topic-x)), calc(1 / var(--topic-y)));
+  }
+  html:not([data-a11y-reducemotion=true]) .branch-focus :is(.node-summary, .detail-summary, .more-count) {
+    animation: reveal-detail 260ms 250ms ease-out both;
+  }
+  @keyframes topic-size {
+    from { --topic-x: var(--from-width, 1); --topic-y: var(--from-height, 1); }
+    to { --topic-x: 1; --topic-y: 1; }
   }
   @keyframes expand-topic {
     from { transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(var(--from-width, 1), var(--from-height, 1)); }

@@ -13,6 +13,8 @@ const layoutDescriptions = {
 type Level = 'main' | 'point' | 'detail';
 type Size = { width: number; height: number };
 type Position = { x: number; y: number };
+type Caption = Position & { font: number };
+
 type Edit = (state: MeetingState) => MeetingState;
 type EditHandler = (edit: Edit) => void;
 
@@ -29,6 +31,32 @@ import './mindmap.css';
 import { moveNode, editNode, deleteNode, deletionScope, subtreeIds, placeBeside, addNode } from '../shared/mapEdits.js';
 
 import { nearestSlot, type InsertSlot } from '../shared/mapDrop';
+
+// Measure in layout pixels so camera zoom cannot affect the next transition.
+function captionPosition(copy: HTMLElement): Caption {
+  const title = copy.firstElementChild as HTMLElement;
+  return {
+    x: title.offsetLeft + (title.offsetWidth - copy.offsetWidth) / 2,
+    y: title.offsetTop + (title.offsetHeight - copy.offsetHeight) / 2,
+    font: parseFloat(getComputedStyle(title).fontSize),
+  };
+}
+
+function TopicCopy({ from, children }: { from?: Caption; children: React.ReactNode }) {
+  const copy = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!from || !copy.current?.isConnected || prefersReducedMotion()) return;
+    const to = captionPosition(copy.current);
+    const title = copy.current.firstElementChild!;
+    if (!title.animate) return;
+    const animation = title.animate([
+      { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.font / to.font})` },
+      { transform: 'none' },
+    ], { duration: 560, easing: 'cubic-bezier(.45,0,.55,1)' });
+    return () => animation.cancel();
+  }, [from]);
+  return <div className="topic-copy" ref={copy}>{children}</div>;
+}
 
 // New branch labels have different wrapping, even when their IDs survive.
 // Measure the upcoming scene before React Flow displays it. The measuring DOM
@@ -251,6 +279,7 @@ export default function MindMap({
   // focusId = the main point you clicked. null means "big picture".
   const [leaving, setLeaving] = useState<{
     nodes: Node[]; edges: Edge[];
+    caption?: Caption;
     snapshot?: { fullView: boolean; pivot?: string };
   } | null>(null);
   const fromSize = useRef<Size | null>(null);
@@ -975,13 +1004,18 @@ export default function MindMap({
     }
   }, [deleting]);
 
+  function previousCaption(id: string) {
+    const copy = frame.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] .topic-copy`);
+    return copy ? captionPosition(copy) : undefined;
+  }
+
   const flowNodes = nodes.map(node => {
     const level = getLevel(node, rootIds);
     const isFocus = node.id === focusId;   // the main point you zoomed into
 
     // Zoomed-in main point shows its summary under the title. Everything else: just the label.
     const more = level === 'detail' && !isFocus ? hiddenKidCount(node.id) : 0;
-    const label = isFocus
+    const copy = isFocus
       ? <><div className="node-title">{node.label}</div><div className="node-summary">{node.summary}</div></>
       : level === 'detail'
         // detail pill: title + its FULL summary (+ "N more ›" if it has sub-details to click into)
@@ -990,7 +1024,8 @@ export default function MindMap({
             <div className="detail-summary">{node.summary}</div>
             {more > 0 && <div className="more-count">{more} more ›</div>}
           </>
-        : node.label;
+        : <div>{node.label}</div>;
+    const label = <TopicCopy from={node.id === (snapshot ? pivot : focusId) ? leaving?.caption : undefined}>{copy}</TopicCopy>;
 
     // Dot only on main points (not while you're zoomed into it).
     const hasUnread = level === 'point' && !isFocus && unread.has(node.id);
@@ -1093,6 +1128,7 @@ export default function MindMap({
         if (!prefersReducedMotion()) {
           const keep = branch(node.id);
           setLeaving({
+            caption: previousCaption(node.id),
             nodes: flowNodes.filter(n => !keep.has(n.id)).map(n => ({
               ...n, className: n.className + ' branch-leaving zoom-outgoing', draggable: false, focusable: false,
             })),
@@ -1119,7 +1155,8 @@ export default function MindMap({
   // appearance outside React Flow's live node lookup until the camera settles.
   function fadeToOverview(pivot?: string) {
     if (prefersReducedMotion()) return;
-    setLeaving({ nodes: flowNodes, edges: drawnEdges, snapshot: { fullView, pivot } });
+    setLeaving({ nodes: flowNodes, edges: drawnEdges, snapshot: { fullView, pivot },
+      caption: pivot ? previousCaption(pivot) : undefined });
   }
 
   // Return to the branch or overview from which this topic was opened.
