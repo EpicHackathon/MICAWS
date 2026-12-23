@@ -34,6 +34,10 @@ The demo uses synthetic data and in-memory storage. You can run it without a mic
 
 ### Try the live workspace
 
+**Windows quick start.** After installing the project dependencies, setting up [local transcription](LIVE_TRANSCRIPTION.md) and installing Ollama, double-click [Start MICAWS.cmd](<Start MICAWS.cmd>). You can also create a desktop shortcut to that file. The launcher starts missing services in the background, reuses running ones and opens [developer mode](http://127.0.0.1:5173/?dev) in your default browser. Choose **Open workspace** for the developer controls.
+
+The launcher checks Ollama on port 11434, transcription on 8000 and Vite on 5173. It leaves your AI provider and model preferences unchanged. To use Ollama for meetings, select an installed model under **AI & Processing**. Closing the browser leaves the servers running. If startup fails, the window stays open with an error. Logs for services started by the launcher are in `.cache/launcher`.
+
 If you don’t already have a `.env.local` file, create one from the [example](.env.example). In Bash or WSL:
 
 ```bash

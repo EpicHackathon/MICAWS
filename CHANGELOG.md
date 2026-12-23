@@ -2,6 +2,8 @@
 
 ## Unpushed
 
+- Added a Windows launcher that starts missing local services and opens MICAWS in developer mode.
+
 - Reduced recording memory use, added queue and processing timers, improved Ollama map recovery and replaced local summary generation with grounded excerpts. Branches now crossfade when you zoom in, return to a wider view, or switch between Show all and Big picture.
 
 - Integrated map controls into the live header. Hover previews stay open until you hover another branch, click the background or press Escape. Zooming and panning no longer reveal children.
