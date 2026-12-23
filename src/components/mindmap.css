@@ -498,6 +498,13 @@
   pointer-events: none;
 }
 .mindmap .branch-leaving { pointer-events: none; }
+.mindmap .previous-map { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.mindmap .previous-map > svg { position: absolute; top: 0; left: 0; }
+.mindmap .previous-map .react-flow__node.branch-leaving { top: 0; left: 0; opacity: 1; animation: none; transition: none; }
+.mindmap .previous-map[data-expanded=false] .shape-main { font-size: 1.24rem; }
+.mindmap .previous-map[data-expanded=false] .shape-point { font-size: 1rem; }
+.mindmap .previous-map[data-expanded=true] .shape-main { font-size: 1.42rem; }
+.mindmap .previous-map[data-expanded=true] .shape-point { font-size: 1.12rem; }
 
 .manual-action { display: flex; align-items: end; gap: .5rem; flex-wrap: wrap; margin-block: .75rem; }
 .manual-action label { display: grid; gap: .25rem; }

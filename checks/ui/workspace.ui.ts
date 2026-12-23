@@ -793,6 +793,17 @@ test('branch transition keeps the clicked topic anchored while the camera zooms'
   await loadSample(page);
   const stack = topic(page, 'stack');
   await expect(stack).toBeVisible();
+  // The initial fit can still be moving when the first topic becomes visible.
+  // Begin sampling the click only after the overview has settled.
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector<HTMLElement>('.react-flow__viewport')!;
+    const view = getComputedStyle(viewport).transform;
+    if (view !== viewport.dataset.lastView) {
+      viewport.dataset.lastView = view;
+      viewport.dataset.stillSince = String(performance.now());
+    }
+    return performance.now() - Number(viewport.dataset.stillSince) >= 100;
+  });
   const worldCenter = () => stack.evaluate(el => {
     const pos = new DOMMatrix(getComputedStyle(el).transform);
     return { x: pos.e + (el as HTMLElement).offsetWidth / 2, y: pos.f + (el as HTMLElement).offsetHeight / 2 };
@@ -849,6 +860,70 @@ test('branch transition keeps the clicked topic anchored while the camera zooms'
   });
   await topic(page, 'stack-openai').click();
   await expect(page.locator('body')).toHaveAttribute('data-nested-fade', 'yes');
+});
+
+test('returning from branches and switching overview modes crossfades both layouts', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  const settle = async () => {
+    await expect(page.locator('.previous-map, .branch-arriving')).toHaveCount(0);
+  };
+  async function crossfade(trigger: () => Promise<void>, incoming: string, outgoing: string) {
+    await page.evaluate(({ incoming, outgoing }) => {
+      const viewport = document.querySelector<HTMLElement>('.react-flow__viewport')!;
+      const samples: number[][] = [];
+      viewport.dataset.samples = '[]';
+      const start = performance.now();
+      function sample() {
+        const old = viewport.querySelector('.previous-map');
+        const next = viewport.querySelector('[data-id="' + incoming + '"].branch-arriving');
+        const card = old?.querySelector<HTMLElement>('.react-flow__node');
+        if (old && next && card && old.textContent?.includes(outgoing)) {
+          samples.push([Number(getComputedStyle(old).opacity), Number(getComputedStyle(next).opacity),
+            new DOMMatrix(getComputedStyle(viewport).transform).a, card.offsetLeft, card.offsetTop]);
+          viewport.dataset.samples = JSON.stringify(samples);
+        }
+        if ((old || !samples.length) && performance.now() - start < 3500) requestAnimationFrame(sample);
+      }
+      requestAnimationFrame(sample);
+    }, { incoming, outgoing });
+    await trigger();
+    const viewport = page.locator('.react-flow__viewport');
+    await expect(viewport).not.toHaveAttribute('data-samples', '[]');
+    await settle();
+    const frames = JSON.parse((await viewport.getAttribute('data-samples'))!) as number[][];
+    expect(frames.every(([, , , x, y]) => x === 0 && y === 0)).toBe(true);
+    if (incoming === 'project' && outgoing === 'React frontend') {
+      expect(new Set(frames.map(frame => frame[2])).size).toBeGreaterThan(1);
+    }
+    expect(frames.some(([a,b]) => a > .1 && a < .9 && b > .1 && b < .9),
+      incoming + ' crossfades with ' + outgoing + JSON.stringify(frames)).toBe(true);
+    expect(frames[0][0]).toBeGreaterThan(frames.at(-1)![0]);
+    expect(frames[0][1]).toBeLessThan(frames.at(-1)![1]);
+  }
+  const stack = topic(page, 'stack'), detail = topic(page, 'stack-openai');
+  await stack.click();
+  await expect(stack).toHaveClass(/is-focus/);
+  await settle();
+  await detail.click();
+  await expect(detail).toHaveClass(/is-focus/);
+  await settle();
+  await crossfade(() => button(page, '← Back').click(), 'stack', 'Whisper');
+  await expect(stack).toHaveClass(/is-focus/);
+  await crossfade(() => page.keyboard.press('Escape'), 'project', 'React frontend');
+  await expect(detail).toHaveCount(0);
+  await crossfade(() => button(page, 'Show all').click(), 'stack-react', 'Tech Stack');
+  await crossfade(() => button(page, 'Big picture').click(), 'project', 'React frontend');
+  await stack.click();
+  await expect(stack).toHaveClass(/is-focus/);
+  await settle();
+  await crossfade(() => page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } }), 'project', 'React frontend');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await stack.click();
+  await expect(stack).toHaveClass(/is-focus/);
+  await button(page, '← Back').click();
+  await expect(topic(page, 'project')).toBeVisible();
+  expect(await page.locator('.previous-map, .branch-arriving, .branch-leaving').count()).toBe(0);
 });
 
 test('manual action items can be created before the first topic and edited', async ({ page }) => {

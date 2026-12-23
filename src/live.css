@@ -400,7 +400,7 @@ html[data-a11y-largetext="true"] .live-shell .transcript-side:not(.collapsed) .t
     animation: reveal-detail 310ms 150ms ease-out both;
   }
   @keyframes expand-topic {
-    from { transform: scale(var(--from-width, 1), var(--from-height, 1)); }
+    from { transform: translate(var(--from-x, 0), var(--from-y, 0)) scale(var(--from-width, 1), var(--from-height, 1)); }
     to { transform: scale(1); }
   }
   @keyframes reveal-detail { from { opacity: 0; } }

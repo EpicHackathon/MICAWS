@@ -249,7 +249,10 @@ export default function MindMap({
   outlineFailure?: { id: string } | null;
 }) {
   // focusId = the main point you clicked. null means "big picture".
-  const [leaving, setLeaving] = useState<{ nodes: Node[]; edges: Edge[] } | null>(null);
+  const [leaving, setLeaving] = useState<{
+    nodes: Node[]; edges: Edge[];
+    snapshot?: { fullView: boolean; pivot?: string };
+  } | null>(null);
   const fromSize = useRef<Size | null>(null);
   const anchors = useRef(new Map<string, Position>());
   const focusHistory = useRef<(string | null)[]>([]);
@@ -465,6 +468,8 @@ export default function MindMap({
   const nodes = allNodes.filter(node => focusedBranch ? focusedBranch.has(node.id)
     : fullView || node.parentId === null || rootIds.has(node.parentId) || node.parentId === revealId);
   const visibleIds = new Set(nodes.map(node => node.id));
+  const snapshot = leaving?.snapshot;
+  const pivot = snapshot?.pivot && visibleIds.has(snapshot.pivot) ? snapshot.pivot : null;
   const edges = allEdges
     .filter(edge => visibleIds.has(edge.source) && visibleIds.has(edge.target))
     .map(edge => ({ ...edge, selectable: false, focusable: false }));   // lines aren't clickable
@@ -704,7 +709,7 @@ export default function MindMap({
     });
     const path = routed.map((p,i) => (i ? 'L' : 'M') + p.x + ' ' + p.y).join(' ');
     const turns = junctions.get(edge.source);
-    return { ...edge, type: 'routed', className: focusId && leaving ? 'branch-arriving' : revealClass(edge.source),
+    return { ...edge, type: 'routed', className: snapshot || (focusId && leaving) ? 'branch-arriving' : revealClass(edge.source),
       data: { path, points: routed, turns, sourceSize: size.get(edge.source), targetSize: size.get(edge.target) } };
   });
 
@@ -993,12 +998,21 @@ export default function MindMap({
 
     const dragging = dragPos?.id === node.id;
     const lineSides = sidesFor(node);
+    const returning = node.id === pivot ? leaving?.nodes.find(n => n.id === pivot) : undefined;
+    const returningSize = returning?.measured;
+    const target = positions.get(node.id)!;
+    const dimensions = size.get(node.id)!;
 
     return {
       id: node.id,
       position: dragging ? { x: dragPos.x, y: dragPos.y } : (positions.get(node.id) ?? { x: 0, y: 0 }),
       measured: measured[node.id],   // size React Flow measured (see handleNodesChange)
-      style: { width: size.get(node.id)!.width, ...(isFocus && leaving && fromSize.current ? {
+      style: { width: dimensions.width, ...(returning && returningSize?.width && returningSize.height ? {
+        '--from-width': returningSize.width / dimensions.width,
+        '--from-height': returningSize.height / dimensions.height,
+        '--from-x': (returning.position.x - target.x + (returningSize.width - dimensions.width) / 2) + 'px',
+        '--from-y': (returning.position.y - target.y + (returningSize.height - dimensions.height) / 2) + 'px',
+      } : isFocus && leaving && !snapshot && fromSize.current ? {
         '--from-width': fromSize.current.width / size.get(node.id)!.width,
         '--from-height': fromSize.current.height / size.get(node.id)!.height,
       } : {}) },
@@ -1009,7 +1023,8 @@ export default function MindMap({
           <rect width="100%" height="100%" rx={level === 'main' ? 6 : 16} pathLength="1" vectorEffect="non-scaling-stroke" />
         </svg>
       </> : label },
-      className: (focusId && isFocus && leaving ? 'branch-focus ' : focusId && leaving && !isFocus ? 'branch-arriving ' : revealClass(node.parentId))
+      className: (snapshot ? (returning ? 'branch-focus ' : 'branch-arriving ')
+        : focusId && isFocus && leaving ? 'branch-focus ' : focusId && leaving && !isFocus ? 'branch-arriving ' : revealClass(node.parentId))
         + (failed?.id === node.id ? 'edit-failed failure-' + failed.sequence % 2 + ' ' : '') + `shape-${level}${isFocus ? ' is-focus' : ''}${hasUnread ? ' has-unread' : ''}${clickable && level === 'detail' ? ' has-kids' : ''}`
         + `${drop?.kind === 'nest' && node.id === drop.target ? ' drop-target' : ''}${node.id === selectedEdit ? ' edit-selected' : ''}`,   // <- picks the shape
       selected: node.id === selectedNodeId,                         // Micah: highlight the box shown in the details panel
@@ -1031,7 +1046,7 @@ export default function MindMap({
 
   useEffect(() => {
     if (!leaving) return;
-    const timer = window.setTimeout(() => setLeaving(null), focusId ? 560 : 240);
+    const timer = window.setTimeout(() => setLeaving(null), focusId || leaving.snapshot ? 560 : 240);
     return () => window.clearTimeout(timer);
   }, [leaving, focusId]);
 
@@ -1100,10 +1115,18 @@ export default function MindMap({
     if (target) openEditor(target);
   }
 
+  // A child can exist in both layouts at different positions. Keep its old
+  // appearance outside React Flow's live node lookup until the camera settles.
+  function fadeToOverview(pivot?: string) {
+    if (prefersReducedMotion()) return;
+    setLeaving({ nodes: flowNodes, edges: drawnEdges, snapshot: { fullView, pivot } });
+  }
+
   // Return to the branch or overview from which this topic was opened.
   function goUp() {
     cancelNavigation();
     if (!focusId) return;
+    fadeToOverview(focusId);
     markRead([focusId]);
     setFocusId(focusHistory.current.pop() ?? null);
   }
@@ -1177,6 +1200,7 @@ export default function MindMap({
   // Show all on/off. Turning it on from a zoomed-in point goes back out first.
   function toggleShowAll() {
     cancelNavigation();
+    fadeToOverview();
     setPeek(null);
     if (focusId) markRead([focusId]);
     setFocusId(null);
@@ -1297,9 +1321,9 @@ export default function MindMap({
           ariaLabelConfig={{ 'controls.fitView.ariaLabel': 'Fit map', 'controls.zoomIn.ariaLabel': 'Zoom in', 'controls.zoomOut.ariaLabel': 'Zoom out' }}
           zoomOnDoubleClick={false}
           onNodeDoubleClick={handleDoubleClick}
-          nodes={previewSource ? [...flowNodes, previewSource] : leaving ? [...flowNodes, ...leaving.nodes.filter(n => !visibleIds.has(n.id))] : flowNodes}
+          nodes={previewSource ? [...flowNodes, previewSource] : leaving && !snapshot ? [...flowNodes, ...leaving.nodes.filter(n => !visibleIds.has(n.id))] : flowNodes}
           edgeTypes={edgeTypes}
-          edges={leaving ? [...drawnEdges, ...leaving.edges.filter(e => !visibleIds.has(e.source) || !visibleIds.has(e.target))] : drawnEdges}
+          edges={leaving && !snapshot ? [...drawnEdges, ...leaving.edges.filter(e => !visibleIds.has(e.source) || !visibleIds.has(e.target))] : drawnEdges}
           nodesDraggable
           autoPanOnNodeDrag={false}
           nodesConnectable={false}
@@ -1329,6 +1353,18 @@ export default function MindMap({
               left: drop.slot.x, top: drop.slot.y,
               transform: `translate(-50%, -50%) rotate(${drop.slot.angle}rad) scale(${1 / (flow.current?.getZoom() ?? 1)})`,
             }}/>
+          </ViewportPortal>}
+          {snapshot && leaving && <ViewportPortal>
+            <div className="previous-map zoom-outgoing" data-expanded={snapshot.fullView} aria-hidden="true" inert>
+              <svg width="1" height="1" overflow="visible">
+                {leaving.edges.map(e => <path key={e.id} className="react-flow__edge-path" d={String(e.data?.path ?? '')}/>)}
+              </svg>
+              {leaving.nodes.filter(n => n.id !== pivot).map(n =>
+                <div key={n.id} className={'react-flow__node react-flow__node-default branch-leaving ' + n.className}
+                  style={{ ...n.style, transform: `translate(${n.position.x}px, ${n.position.y}px)` }}>
+                  {n.data.label as React.ReactNode}
+                </div>)}
+            </div>
           </ViewportPortal>}
           <Controls showInteractive={false} fitViewOptions={fitOptions} />
         </ReactFlow>

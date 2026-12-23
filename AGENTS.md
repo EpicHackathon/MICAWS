@@ -8,6 +8,7 @@
 - For future suggestions and edits, review foreseeable pitfalls and feature interactions, address relevant risks with safeguards and focused validation, and report unresolved limitations. Preserve the agreed scope rather than silently implementing other queued work.
 
 - Ask for clarification when the intended behavior or appearance is uncertain, including small ambiguities.
+- Look for related or parallel interactions, including the reverse of a requested action. Run any proposed companion changes by the user before implementing them.
 - For requested changes, identify the observable outcome and run checks that exercise it. Add a focused regression check when it will catch a meaningful failure that existing checks miss. Use the browser suite for user-facing interactions and appearance.
 - Record standing preferences and instructions for future work in this file when the user gives them.
 - Before changing a feature, identify the existing interactions it affects and verify they still work alongside the new behavior. Ask about visual details such as connector style before changing an established design.
