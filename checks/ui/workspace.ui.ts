@@ -2393,3 +2393,37 @@ test('rapid branch clicks preserve the camera destination and Back history', asy
   await expect(back).toHaveCount(0);
   await expect(page.locator('.edit-panel')).toHaveCount(0);
 });
+
+test('Team Roles background return keeps the full canvas width and camera flight', async ({ page }) => {
+  if (page.viewportSize()!.width > 1000) await page.setViewportSize({ width: 1270, height: 587 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await loadSample(page);
+  await topic(page, 'roles').hover();
+  await expect(topic(page, 'roles-rikki')).toBeVisible();
+  await topic(page, 'roles').click();
+  await expect(topic(page, 'roles')).toHaveClass(/is-focus/);
+  await expect(page.locator('.branch-focus')).toHaveCount(0);
+  const viewport = page.locator('.react-flow__viewport');
+  await viewport.evaluate(el => {
+    const root = document.documentElement;
+    const width = root.clientWidth;
+    const watch = () => {
+      if (root.clientWidth !== width || root.scrollWidth > width)
+        el.setAttribute('data-overflow', [width, root.clientWidth, root.scrollWidth].join('/'));
+      const camera = el.getAnimations().find(a => a.id === 'branch-camera');
+      if (camera && !el.hasAttribute('data-return')) {
+        el.setAttribute('data-return', 'started');
+        camera.finished.then(() => el.setAttribute('data-return', 'finished'),
+          () => el.setAttribute('data-return', 'interrupted'));
+      }
+      if (!el.hasAttribute('data-return') || el.getAttribute('data-return') === 'started' ||
+        document.querySelector('.previous-map')) requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  });
+  await page.locator('.react-flow__pane').click({ position: { x: 18, y: 145 } });
+  await expect(topic(page, 'project')).toBeVisible();
+  await expect(page.locator('.previous-map')).toHaveCount(0);
+  expect(await viewport.getAttribute('data-overflow')).toBeNull();
+  await expect(viewport).toHaveAttribute('data-return', 'finished');
+});
