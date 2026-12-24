@@ -11,7 +11,9 @@ type InternalMeeting = {
   deletedNodes: Map<string, { id: string; label: string; summary: string }>;
   deletedTaskIds: Set<string>; lockedTaskIds: Set<string>; dirty: boolean;
 };
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { subscribeProvider, usesOllama } from '../services/liveAI.js';
+import { buildSpeechMap, canIncrement } from '../shared/speechMap.js';
 import { processTranscript } from '../services/processTranscript.js';
 import { emptyMeetingState } from '../shared/meetingSchema.js';
 
@@ -90,6 +92,10 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
   const [error, setError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const meeting = useRef(freshMeeting());
+  const ollama = useSyncExternalStore(subscribeProvider, usesOllama, () => false);
+  const [draft, setDraft] = useState<{ map: MeetingState; end: number } | null>(null);
+  const displayed = useRef(draft);
+  useLayoutEffect(() => { displayed.current = draft; }, [draft]);
   const latest = useRef({ segments, isRecording, paused, materials, outputLanguage, nonEnglishSpeech });
   const contextKey = JSON.stringify({ materials, outputLanguage });
   const previousContext = useRef(contextKey);
@@ -108,6 +114,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
     }
     latest.current = { segments, isRecording, paused, materials, outputLanguage, nonEnglishSpeech };
     if (changedIndices.length || previousContext.current !== contextKey) {
+      setDraft(null);
       previousContext.current = contextKey;
       const current = meeting.current;
       current.request?.abort();
@@ -118,25 +125,59 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
       setIsProcessing(false);
       setRevision(value => value + 1);
     }
-  }, [segments, isRecording, paused, contextKey]);
+  }, [segments, isRecording, paused, contextKey, nonEnglishSpeech]);
+
+  // Preview every unprocessed sentence, including speech queued behind a
+  // slow request. Never send this projection as the model's previous map.
+  useEffect(() => {
+    const current = meeting.current;
+    const end = segments.length;
+    const request = {
+      previousState: current.state, newSegments: segments.slice(current.cursor),
+      deletedNodes: [...current.deletedNodes.values()], deletedTaskIds: [...current.deletedTaskIds],
+      materials, outputLanguage, nonEnglishSpeech, reassessment: current.dirty,
+    };
+    if (!ollama || current.cursor >= end || !canIncrement(request)) {
+      setDraft(null);
+      return;
+    }
+    if (paused) return;
+    let cancelled = false;
+    const cursor = current.cursor;
+    void buildSpeechMap(request).then(map => {
+      if (!cancelled && meeting.current === current && cursor === current.cursor &&
+          current.state === request.previousState && latest.current.segments === segments) {
+        setDraft({ map, end });
+      }
+    }).catch(() => {
+      // Web Crypto may be unavailable on insecure remote origins. The
+      // normal server request still handles these meetings.
+      if (!cancelled && meeting.current === current) setDraft(null);
+    });
+    return () => { cancelled = true; };
+  }, [ollama, segments, state, paused, contextKey, nonEnglishSpeech, revision]);
 
   const processPending = useCallback(async function drain() {
     const current = meeting.current;
-    const end = latest.current.segments.length;
+    const total = latest.current.segments.length;
     if (latest.current.paused) return;   // map is being edited: notes wait, nothing is lost
     if (current.request || current.blocked) return;
-    const hasPending = end > current.cursor;
+    const hasPending = total > current.cursor;
     const historicalContext = selectHistoricalContext(latest.current.segments, current.cursor);
     const reassessment = current.dirty || current.state.nodes.length > 0
       && historicalContext.length > 0
       && current.lastReassessmentAt !== null
       && Date.now() - current.lastReassessmentAt >= processorTiming.reassessmentIntervalMs;
     if (!hasPending && !reassessment) return;
+    const liveAppend = usesOllama() && !current.dirty && !latest.current.materials.length &&
+      !latest.current.nonEnglishSpeech && latest.current.outputLanguage === 'English';
+    // Bound local catch-up work so a backlog can commit in stages.
+    const end = liveAppend ? Math.min(total, current.cursor + 5) : total;
     if (current.retryTimer && current.failures > 0) return;   // Respect the scheduled backoff.
 
     // While recording, space calls out; the lines wait and go in the next call (nothing is lost).
     const sinceLast = Date.now() - current.lastCallAt;
-    if (latest.current.isRecording && sinceLast < processorTiming.minGapWhileRecording) {
+    if (!usesOllama() && latest.current.isRecording && sinceLast < processorTiming.minGapWhileRecording) {
       if (!current.retryTimer) {
         current.retryTimer = setTimeout(() => { current.retryTimer = null; void drain(); },
           processorTiming.minGapWhileRecording - sinceLast);
@@ -159,6 +200,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
         current.state,
         {
           signal: controller.signal,
+          liveAppend,
           editableSummaryIds: [...current.editableSummaries],
           lockedIds: [...current.locked],
           ...(current.corrected.size && { corrections: [...current.corrected].map(([index, previousText]) => ({
@@ -177,10 +219,14 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
       );
       if (meeting.current !== current || current.request !== controller || controller.signal.aborted) return;
       if (inputRevision !== current.editRevision) return;
+      // An editor may have opened on a transcript card during inference.
+      // Keep its snapshot stable and let resume drain the same pending input.
+      if (liveAppend && latest.current.paused) return;
       current.processedRevision = inputRevision;
       current.corrected.clear();
       current.cursor = end;
       current.state = next;
+      setDraft(visible => visible && visible.end > end ? visible : null);
       current.dirty = false;
       if (reassessment || current.lastReassessmentAt === null) {
         current.lastReassessmentAt = Date.now();
@@ -238,10 +284,18 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
   // The edited map becomes what the AI builds on next time, so edits are kept.
   const applyEdit = useCallback((edit: (state: MeetingState) => MeetingState) => {
     const current = meeting.current;
-    const next = edit(current.state);   // throws -> caller shows the message
-    const nodes = diffMapItems(current.state.nodes, next.nodes, (a, b) =>
+    const preview = displayed.current;
+    const before = preview?.map ?? current.state;
+    const next = edit(before);   // throws -> caller shows the message
+    // A hand edit adopts exactly the visible speech. Reassess the edited
+    // map with the usual locks rather than re-appending those sentences.
+    if (preview) {
+      current.cursor = preview.end;
+      setDraft(null);
+    }
+    const nodes = diffMapItems(before.nodes, next.nodes, (a, b) =>
       a.label === b.label && a.summary === b.summary && a.parentId === b.parentId);
-    const tasks = diffMapItems(current.state.actionItems, next.actionItems, (a, b) => a.text === b.text);
+    const tasks = diffMapItems(before.actionItems, next.actionItems, (a, b) => a.text === b.text);
     for (const id of nodes.changedIds) {
       current.locked.add(id);
       current.editableSummaries.delete(id);
@@ -287,6 +341,7 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
 
   const reset = useCallback(() => {
     invalidate();
+    setDraft(null);
     setState(emptyMeetingState);
     setError(null);
     setIsProcessing(false);
@@ -303,6 +358,6 @@ export function useMeetingProcessor(segments: TranscriptSegment[], isRecording: 
     setError(null);
     void processPending();
   }
-  return { retryMap, retryPaused: meeting.current.blocked, setSummaryEditable, editableSummaries: meeting.current.editableSummaries, editRevision: meeting.current.editRevision, processedRevision: meeting.current.processedRevision, state, isProcessing, error, processPending, reset, applyEdit, pendingCount,
+  return { retryMap, retryPaused: meeting.current.blocked, setSummaryEditable, editableSummaries: meeting.current.editableSummaries, editRevision: meeting.current.editRevision, processedRevision: meeting.current.processedRevision, state: draft?.map ?? state, provisional: !!draft, isProcessing, error, processPending, reset, applyEdit, pendingCount,
     context: { materials, outputLanguage, nonEnglishSpeech, lockedIds: [...meeting.current.locked], deletedNodes: [...meeting.current.deletedNodes.values()], deletedTaskIds: [...meeting.current.deletedTaskIds], lockedTaskIds: [...meeting.current.lockedTaskIds] } };
 }

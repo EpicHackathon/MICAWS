@@ -15,6 +15,56 @@ function send(overrides: Partial<MeetingRequest> = {}, incremental = false) {
   }));
 }
 
+test('standard live speech uses bounded subject hints and stable source IDs, without regenerating the previous map', async t => {
+  const original = { ...root, label: 'Finance', summary: 'Protected meeting notes' };
+  const previousState = { nodes: [original], edges: [], actionItems: [] };
+  let invalid = false;
+  t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    const body = JSON.parse(init.body);
+    const input = JSON.parse(body.messages[1].content);
+    assert.deepEqual(input, { subjects: [[1, 'Finance']], sentences: [text] });
+    assert.equal(body.options.num_predict, 96);
+    assert.equal(body.think, false);
+    return Response.json({ message: { content: JSON.stringify({
+      topics: [{ topic: 'budget', parent: invalid ? 999 : 1 }],
+    }) } });
+  });
+  const run = async () => meetingSchema.parse(await (await send({ previousState, liveAppend: true })).json());
+  const refined = await run();
+  assert.deepEqual(refined.nodes[0], original);
+  assert.equal(refined.nodes[1].parentId, root.id);
+  assert.equal(refined.nodes[1].summary, text);
+  invalid = true;
+  const fallback = await run();
+  assert.equal(fallback.nodes[1].parentId, null);
+  assert.equal(fallback.nodes[1].id, refined.nodes[1].id);
+  assert.deepEqual(fallback.actionItems, refined.actionItems);
+});
+
+test('a long live passage retains overflow facts and a fresh commitment with a deleted keyword', async t => {
+  const network = t.mock.method(globalThis, 'fetch', async () => Response.json({
+    message: { content: JSON.stringify({ topics: ['budget', 'Two', 'Three', 'Four', 'Five'] }) },
+  }));
+  const response = await send({ liveAppend: true, previousState: { nodes: [], edges: [], actionItems: [] },
+    newSegments: [{ speaker: null, time: 0, text: 'Sam will review the budget. Two. Three. Four. Five. Six. Old estimate.' }],
+    deletedNodes: [{ id: 'old', label: 'Budget', summary: 'Old estimate.' }],
+  }, true);
+  const result = meetingSchema.parse(await response.json());
+  assert.equal(network.mock.callCount(), 1);
+  assert.equal(result.nodes.length, 6);
+  assert.equal(result.nodes.at(-1)?.summary, 'Six.');
+  assert.equal(result.actionItems[0].text, 'Sam will review the budget.');
+  assert(!result.nodes.some(n => n.label === 'Budget'));
+});
+
+test('an empty first map after language detection cannot silently consume the transcript', async t => {
+  const empty = { nodes: [], edges: [], actionItems: [] };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ message: { content: JSON.stringify(empty) } }));
+  const result = await send({ previousState: empty, nonEnglishSpeech: true }, true);
+  assert.equal(result.status, 502);
+  assert.equal((await result.json()).retryable, false);
+});
+
 test('local full map needs only parent links and rebuilds canonical edges and importance', async t => {
   const child = { id: 'budget', parentId: root.id, label: 'Budget', summary: text };
   t.mock.method(globalThis, 'fetch', async (_, init) => {

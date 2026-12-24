@@ -12,9 +12,23 @@ function read() {
   } catch { return 'invalid' as const; }
 }
 let active = read();
+let hostUsesOllama = false;
+const listeners = new Set<() => void>();
+export function usesOllama() {
+  return active === null ? hostUsesOllama : active !== 'invalid' && active.provider === 'ollama';
+}
+export function subscribeProvider(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+export function setHostProvider(provider: string) {
+  hostUsesOllama = provider === 'ollama';
+  listeners.forEach(listener => listener());
+}
 export function currentChoice() { return active; }
 export function saveChoice(choice: ProcessingChoice) {
   active = choice;
+  listeners.forEach(listener => listener());
   try {
     window.localStorage.setItem(key, JSON.stringify(choice));
     return true;

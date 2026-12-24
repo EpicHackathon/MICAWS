@@ -1534,6 +1534,54 @@ async function installTestMicrophone(page: Page) {
   });
 }
 
+test('Ollama recording shows a provisional node before refinement and waits to summarize', async ({ page }) => {
+  const text = 'The launch is on Friday.';
+  const choice = { provider: 'ollama', model: 'qwen3:0.6b', incremental: false };
+  await page.addInitScript(c => localStorage.setItem('micaws.liveAI.v1', JSON.stringify(c)), choice);
+  let release!: (id: string) => void;
+  const gate = new Promise<string>(resolve => { release = resolve; });
+  let uploads = 0, summaries = 0;
+  await page.route('**/api/transcribe', route => route.fulfill({ json: uploads++ ? [] :
+    [{ start: 0, end: 1, speaker: null, language: 'en', text }] }));
+  await page.route('**/api/ai', async route => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'status') return route.fulfill({ json: {
+      ...choice, gemini: false, ollama: 'connected', models: [choice.model], localEndpoint: true,
+    } });
+    expect(body.choice).toEqual(choice);
+    if (body.action === 'process') {
+      expect(body.input.liveAppend).toBe(true);
+      expect(body.input.previousState.nodes).toHaveLength(0);
+      const id = await gate;
+      return route.fulfill({ json: { nodes: [{ id, label: 'Launch', summary: text, importance: 5, parentId: null }],
+        edges: [], actionItems: [] } });
+    }
+    expect(body.action).toBe('summary');
+    expect(body.input.state.nodes[0].label).toBe('Launch');
+    summaries++;
+    return route.fulfill({ json: { overview: text, keyPoints: [], nextTime: [] } });
+  });
+  await page.reload();
+  await installTestMicrophone(page);
+  await button(page, 'Start Recording').click();
+  const stop = button(page, 'Stop & Process Stream');
+  await expect(stop).toBeEnabled();
+  await page.evaluate(() => window.dispatchEvent(new Event('test-audio')));
+  const status = page.locator('#help-session');
+  await expect(status).toContainText('Refining transcript topics');
+  const card = page.locator('.react-flow__nodes .react-flow__node');
+  await expect(card).toContainText('Friday');
+  const id = (await card.getAttribute('data-id'))!;
+  await expect(stop).toBeInViewport();
+  await stop.click();
+  expect(summaries).toBe(0);
+  release(id);
+  await expect(status).toContainText('Summary ready');
+  expect(summaries).toBe(1);
+  await expect(card).toHaveCount(1);
+  await expect(topic(page, id)).toContainText('Launch');
+});
+
 test('recording progress tracks queue age, map generation and summary after stop', async ({ page }, testInfo) => {
   await installTestMicrophone(page);
   function gate() {

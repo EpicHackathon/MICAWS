@@ -59,7 +59,7 @@ export function MeetingResults({ reading, outputLanguage, nonEnglishSpeech, segm
   // End-of-meeting summary: written once recording has stopped and the mind map has caught up.
   const summaryReady = !isRecording && !captureBusy && !isProcessing && !editingMap && processor.pendingCount === 0;
   const meetingSummary = useMeetingSummary(segments, state, summaryReady, processor.context);
-  const progress = isProcessing ? 'Updating map'
+  const progress = isProcessing ? (processor.provisional ? 'Refining transcript topics' : 'Updating map')
     : processor.retryPaused ? 'Map needs retry'
     : processor.pendingCount ? (editingMap ? 'Map paused for edits' : error ? 'Map retry pending' : 'Map update queued')
     : !summaryReady ? ''
@@ -248,7 +248,7 @@ export default function App() {
 }
 
 function ProcessingStatus({ queuedAt, progress, lines }: { queuedAt: number[]; progress: string; lines: number }) {
-  const timed = ['Updating map', 'Writing summary', 'Map update queued', 'Map retry pending'].includes(progress);
+  const timed = ['Updating map', 'Refining transcript topics', 'Writing summary', 'Map update queued', 'Map retry pending'].includes(progress);
   return <div id="help-session" tabIndex={-1} role="status">
     {queuedAt.length > 0 && <div>Audio pending · {queuedAt.length} {queuedAt.length === 1 ? 'chunk' : 'chunks'} · oldest <Elapsed key={queuedAt[0]} since={queuedAt[0]}/></div>}
     {progress ? <div>{progress}{timed && <> · <Elapsed key={progress}/></>}</div>

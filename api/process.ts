@@ -161,7 +161,7 @@ export function createHandler({ env = process.env, generateText = generate } = {
     let candidate;
     if (env.MEETING_MOCK === 'true') {
       candidate = getDemoState(newSegments, previousState, parsed.data);
-    } else if (env.AI_PROVIDER === 'ollama' && env.OLLAMA_INCREMENTAL === 'true' && canIncrement(parsed.data)) {
+    } else if (env.AI_PROVIDER === 'ollama' && (env.OLLAMA_INCREMENTAL === 'true' || parsed.data.liveAppend) && canIncrement(parsed.data)) {
       try {
         candidate = await updateIncrementally({ ...parsed.data, newSegments }, env);
       } catch {
@@ -184,6 +184,11 @@ export function createHandler({ env = process.env, generateText = generate } = {
           return error(503, 'Could not reach Ollama. Start Ollama, download the configured model, and retry; your meeting input is preserved.');
         }
         candidate = decodeLocalMap(raw, parsed.data);
+        if (parsed.data.nonEnglishSpeech && newSegments.length && !previousState.nodes.length &&
+            !parsed.data.deletedNodes?.length && !candidate?.nodes.length) {
+          return Response.json({ error: 'Ollama returned no topics. Check the speech and map languages, then retry. The transcript is still pending.',
+            retryable: false }, { status: 502 });
+        }
         // Rebuild a rejected update from the original speech without another
         // model call. Never approximate a correction, translation or review.
         if (append && (!candidate || !coversSpeech(parsed.data, candidate)))

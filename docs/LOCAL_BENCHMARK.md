@@ -1,5 +1,31 @@
 # Local live map benchmark
 
+## Transcript-first recording replay
+
+The same three synthetic English clips, automatic language detection, local Python service and Qwen3 0.6B ran in isolated Edge profiles. The pre-change replay used Vite at commit `70db35a`. The two new runs used the production build with the same live API router on loopback, external AI disabled, Lightweight first. All times are seconds from recording start except the last two rows.
+
+| Milestone | Prior documented Lightweight | Fresh baseline Lightweight | New Lightweight | New standard |
+| --- | ---: | ---: | ---: | ---: |
+| First transcription response | — | 18.25 | 20.41 | 17.60 |
+| First visible transcript | — | — | 20.43 | 17.62 |
+| First visible node | — | — | 20.81 | 18.02 |
+| First successful map response | 33.78 | 31.87 | 33.29 | 21.26 |
+| Final map response | 47.93 | 45.71 | 44.07 | 53.51 |
+| Summary response | 48.39 | 46.11 | 44.26 | 53.81 |
+| Stop to summary | 22.40 | 20.07 | 18.29 | 27.98 |
+| Captured WAV duration | 24.17 | 25.32 | 25.27 | 25.10 |
+
+Before the change a node could not appear before the first successful map response. The older harness did not measure the first paint. In the new runs the first node preceded that response by 12.47 and 3.24 seconds, respectively. Both ended with six distinct nodes, the Friday decision, Alex and Sam assignments and the Wednesday question. The checks covered two complete uploads, a final partial upload, microphone release, WAV download link and playback. One separate pre-change standard two-sentence request took 43.48 seconds including the local status check and fell back to transcript wording.
+
+After adding safeguards for edits and unusually long passages, both final-build repeats passed with the same six nodes and checked facts.
+
+| Final replay | Visible transcript | Visible node | First map response | Last map response | Summary | Stop to summary | WAV duration |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Lightweight | 16.93 | 17.14 | 29.03 | 43.61 | 43.83 | 18.11 | 25.10 |
+| Standard | 16.88 | 17.08 | 18.83 | 42.47 | 42.75 | 17.13 | 24.96 |
+
+These are short runs. Model warmth, available memory, capture duration and CPU contention varied. Faster feedback does not imply faster transcription or sustained real-time inference. Standard mode spent longer refining later groups. Use `node scripts/checkLocalRecording.mjs --standard` for that comparison or omit the flag for Lightweight. An optional `--port=5187` selects another loopback server.
+
 ## Browser recording replay
 
 On the same ThinkPad, a headless Edge session captured the first three synthetic English fixtures through a simulated microphone. It stopped after about 26 seconds. Both runs used automatic speech detection, Qwen3 0.6B and Lightweight processing. Times below are wall-clock seconds from a single run per version. Upload and map durations can overlap.

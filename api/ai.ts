@@ -84,7 +84,7 @@ export function createProcessingHandler(env: NodeJS.ProcessEnv) {
     testing = true;
     try {
       const start = performance.now();
-      const result = await routes.process(post(sample));
+      const result = await routes.process(post({ ...sample, liveAppend: true }));
       if (!result.ok) return result;
       const state = await result.json();
       if (!state.nodes?.length) return fail('The model returned an empty map. Try another model.', 502);

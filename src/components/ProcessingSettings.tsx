@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { processingStatus, type ProcessingStatus, type ProcessingChoice } from '../shared/processing';
-import { currentChoice, processingRequest, saveChoice } from '../services/liveAI';
+import { currentChoice, processingRequest, saveChoice, setHostProvider } from '../services/liveAI';
 import './processing.css';
 
 export default function ProcessingSettings({ trigger }: { trigger: React.RefObject<HTMLButtonElement | null> }) {
@@ -41,6 +41,7 @@ export default function ProcessingSettings({ trigger }: { trigger: React.RefObje
     try {
       const status = processingStatus.parse(await processingRequest('status'));
       if (request !== version.current) return;
+      setHostProvider(status.provider);
       setInfo(status);
       draft(status);
     } catch {
@@ -59,7 +60,7 @@ export default function ProcessingSettings({ trigger }: { trigger: React.RefObje
       const { ms, capturedTask } = await processingRequest('test', choice);
       if (!Number.isFinite(ms)) throw Error('No timing available.');
       setResult((ms / 1000).toFixed(1) + ' s · ' + (ms <= 20000 ? 'Within' : 'Over') +
-        ' the 20 s map interval. ' + (capturedTask ? 'Sample task captured.' : 'Sample task missed.'));
+        ' the 20 s benchmark target. ' + (capturedTask ? 'Sample task captured.' : 'Sample task missed.'));
     } catch (e) { setResult(e instanceof Error ? e.message : 'Test failed. Check Ollama and retry.'); }
     finally { setTesting(false); }
   }
@@ -121,7 +122,7 @@ export default function ProcessingSettings({ trigger }: { trigger: React.RefObje
             {!valid && !loading && <p>Start Ollama and install a text model on the host, then refresh.</p>}
             <label className="processing-toggle"><input type="checkbox" checked={incremental}
               onChange={e => { setIncremental(e.target.checked); setResult(''); }}/>Lightweight processing</label>
-            <p>Recommended for English meetings on CPU. Short prompts speed up live map updates. Reviews, documents and translations still use the full model.</p>
+            <p>Recommended for English meetings on CPU. Both modes show transcript topics first. Lightweight requests labels only. Standard also suggests groups. Reviews, documents and translations use the full model.</p>
             <div className="processing-test">
               <button type="button" disabled={!valid} aria-description="Time one synthetic map update with this Ollama model. No meeting data is used." onClick={benchmark}>{testing ? 'Testing…' : 'Test performance'}</button>
               <p role="status">{result || 'One synthetic map update. Excludes transcription and other meeting activity.'}</p>

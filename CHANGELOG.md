@@ -2,6 +2,8 @@
 
 ## Unpushed
 
+- Live English meetings with Ollama now show editable transcript topics before the model responds. Short background requests refine the map and keep new speech visible while earlier updates finish.
+
 - Fixed temporary scrollbars that cut short the return from Team Roles, kept branch zoom timing consistent through quick clicks and smoothed Bubble preview expansion and dismissal.
 
 - Fixed stretched topic text during branch zooms in both directions and kept fading connectors behind returning cards.
