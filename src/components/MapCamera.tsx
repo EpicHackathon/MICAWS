@@ -19,6 +19,7 @@ type Props = {
 };
 
 const limit = (zoom: number) => Math.max(.1, Math.min(3, zoom));
+const transform = (view: Viewport) => `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
 function around(view: Viewport, zoom: number, from: Point, to = from) {
   const scale = zoom / view.zoom;
   return { x: to.x - (from.x - view.x) * scale, y: to.y - (from.y - view.y) * scale, zoom };
@@ -33,6 +34,7 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
   const previous = useRef<{ scene: string; content: string; center: Point; dock: boolean } | null>(null);
   const manual = useRef(false);
   const animation = useRef(0);
+  const flight = useRef<Animation | null>(null);
   // Rapid consecutive button presses compose against the pending destination.
   const destination = useRef<Viewport | null>(null);
   const afterMotion = useRef<(() => void) | null>(null);
@@ -40,6 +42,18 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
   handlers.current = { reset, preview };
   const stop = () => {
     cancelAnimationFrame(animation.current);
+    const active = flight.current;
+    if (active) {
+      // Hand the exact displayed transform back to React Flow before a gesture
+      // or another branch takes over, even between main-thread frames.
+      const viewport = (active.effect as KeyframeEffect).target;
+      if (viewport?.isConnected) {
+        const m = new DOMMatrix(getComputedStyle(viewport).transform);
+        void setViewport({ x: m.e, y: m.f, zoom: m.a });
+      }
+      active.cancel();
+      flight.current = null;
+    }
     destination.current = null;
   };
   const interrupt = () => { stop(); afterMotion.current = null; manual.current = true; };
@@ -56,8 +70,24 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
     const tick = (now: number) => {
       // Measurement can refine the destination before the first paint.
       // Keep the original starting transform and clock for the entire flight.
-      start ??= now;
-      to = destination.current ?? to;
+      const target = destination.current ?? to;
+      if (start === undefined) {
+        start = now;
+        // Let the browser composite branch movement independently of React
+        // layout and JS frame delivery. This cubic is the same smoothstep
+        // used below for the short manual zoom and panel adjustments.
+        const viewport = duration === BRANCH_MS &&
+          marker.current?.closest('.react-flow')?.querySelector('.react-flow__viewport');
+        if (viewport) {
+          const effect = viewport.animate([{ transform: transform(from) }, { transform: transform(target) }],
+            { id: 'branch-camera', duration, easing: 'cubic-bezier(.333333,0,.666667,1)', fill: 'both' });
+          effect.startTime = document.timeline.currentTime;
+          flight.current = effect;
+        }
+      } else if (flight.current && target !== to) {
+        (flight.current.effect as KeyframeEffect).setKeyframes([{ transform: transform(from) }, { transform: transform(target) }]);
+      }
+      to = target;
       const t = Math.min(1, Math.max(0, (now - start) / duration));
       // Smooth acceleration and braking. Interpolating the whole transform
       // together keeps every world point on a straight screen-space path.
@@ -66,13 +96,15 @@ export default function MapCamera({ camera, scene, content, target, panelOpen, r
       if (t >= 1 || prefersReducedMotion()) {
         destination.current = null;
         void setViewport(to);
+        flight.current?.cancel();
+        flight.current = null;
         if (afterMotion.current) animation.current = requestAnimationFrame(() => {
           afterMotion.current?.();
           afterMotion.current = null;
         });
         return;
       }
-      void setViewport({
+      if (!flight.current) void setViewport({
         x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k,
         zoom: from.zoom + (to.zoom - from.zoom) * k,
       });

@@ -2300,15 +2300,43 @@ test('Tree gives Team Roles and Tech Stack the same camera timing in both direct
   for (const id of ['roles', 'stack']) {
     for (const entering of [true, false]) {
       const before = await cameraView(page);
-      const control = entering ? topic(page, id) : page.locator('[data-shortcut="back"]');
-      await control.dispatchEvent('click', { detail: 0 });
-      await page.clock.runFor(288);
-      const middle = await cameraView(page);
-      await page.clock.runFor(320);
+      if (entering) {
+        await topic(page, id).click();
+        await page.clock.runFor(272);
+      } else if (id === 'roles') {
+        await page.locator('.react-flow__pane').click({ position: { x: 12, y: 120 } });
+      } else await page.locator('[data-shortcut="back"]').click();
+      await page.clock.runFor(48);
+      // The compositor runs independently of the JS clock. Scrub the actual
+      // displayed transform, including pan, rather than sampling only zoom.
+      const samples = await page.locator('.react-flow__viewport').evaluate(el => {
+        const flight = el.getAnimations().find(a => a.id === 'branch-camera')!;
+        const time = flight.currentTime;
+        try {
+          return Array.from({ length: 9 }, (_, i) => {
+            flight.currentTime = i * 70;
+            const m = new DOMMatrix(getComputedStyle(el).transform);
+            return [m.e, m.f, m.a];
+          });
+        } finally { flight.currentTime = time; }
+      });
+      await page.clock.runFor(608);
       const end = await cameraView(page);
       await page.clock.runFor(320);
       expect((await cameraView(page)).zoom).toBeCloseTo(end.zoom, 4);
-      expect((middle.zoom - before.zoom) / (end.zoom - before.zoom), id).toBeCloseTo(.5, 1);
+      expect(samples[0][2]).toBeCloseTo(before.zoom, 4);
+      expect(samples[8][2]).toBeCloseTo(end.zoom, 4);
+      expect(Math.abs(end.zoom - before.zoom)).toBeGreaterThan(.01);
+      for (const axis of [0, 1, 2]) {
+        const distance = samples[8][axis] - samples[0][axis];
+        if (Math.abs(distance) < .01) continue;
+        const progress = samples.map(frame => (frame[axis] - samples[0][axis]) / distance);
+        expect(progress[4], id).toBeCloseTo(.5, 2);
+        for (let i = 1; i < progress.length; i++) {
+          expect(progress[i] - progress[i-1], id).toBeGreaterThan(0);
+          expect(progress[i] - progress[i-1], id).toBeLessThan(.2);
+        }
+      }
       if (!entering) expect(end.zoom).toBeCloseTo(overview.zoom, 4);
     }
   }

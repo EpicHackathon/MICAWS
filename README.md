@@ -151,7 +151,7 @@ The command builds the current checkout and runs each check in a fresh browser c
 
 - **Welcome and first visit** check the interactive example, regular and demo entry, tour highlights, keyboard dismissal, replay, Extras, and transcript reading options.
 - **Branch navigation** checks single-click exploration, child and grandchild visibility, Back, and double-click editing.
-- **Map dragging and transitions** check small-drag protection, one insertion marker per gap, hold-to-drag, undo and redo, same-level and cross-parent insertion, detachment, whole-tree movement, bubble orbiting, uniform camera timing, rapid branch clicks, Bubble preview motion, and text proportions during both directions of branch zoom.
+- **Map dragging and transitions** check small-drag protection, one insertion marker per gap, hold-to-drag, undo and redo, same-level and cross-parent insertion, detachment, whole-tree movement, bubble orbiting, rapid branch clicks, Bubble preview motion, and text proportions during branch zoom. The Tree check measures pan and zoom throughout entry and return, including a background click from Team Roles.
 - **Layout geometry** checks card separation and edge crossings in every format, including Show all.
 - **Manual edits** check action-item creation and editing, rejected wording, and the five-level limit.
 - **Larger text** checks 50% growth for a map label and a control, icon containment, and page width. Additional checks cover the task form from 320 to 1536 pixels.

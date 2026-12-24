@@ -2,7 +2,7 @@
 
 ## Unpushed
 
-- Kept branch zoom timing consistent through quick clicks and smoothed Bubble preview expansion and dismissal.
+- Smoothed the return from Team Roles when clicking the background, kept branch zoom timing consistent through quick clicks and smoothed Bubble preview expansion and dismissal.
 
 - Fixed stretched topic text during branch zooms in both directions and kept fading connectors behind returning cards.
 
