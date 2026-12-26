@@ -6,7 +6,7 @@ const node = z.strictObject({
   id: text, label: text, summary: text, importance: z.int().min(1).max(5), parentId: text.nullable(),
 });
 const edge = z.strictObject({ id: text, source: text, target: text });
-const action = z.strictObject({ id: text, text });
+const action = z.strictObject({ id: text, text, due: z.string().optional() });
 
 const stateShape = z.strictObject({
   nodes: z.array(node), edges: z.array(edge), actionItems: z.array(action),

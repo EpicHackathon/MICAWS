@@ -197,6 +197,30 @@
   border-radius: 50%;
   background: var(--color-action, var(--color-accent));
 }
+/* Checklist (live page): a real checkbox replaces the dot; ticked tasks fade and get crossed out. */
+.action-items.checklist li {
+  padding-left: 0;
+}
+.action-items.checklist li::before {
+  display: none;
+}
+.task-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.task-check input {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-action, var(--color-accent));
+  cursor: pointer;
+}
+.action-items li.done .task-text {
+  text-decoration: line-through;
+  color: var(--color-text-muted, #7a6f64);
+}
 .action-items-empty {
   margin-top: 10px;
   color: var(--color-text-muted, #7a6f64);
