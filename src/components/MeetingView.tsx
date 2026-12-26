@@ -10,6 +10,7 @@ import TranscriptPanel, { type ReadingPreferences } from './TranscriptPanel.tsx'
 import { mockMeeting } from '../shared/mockMeeting.js';
 import './meetingLayout.css';
 import MeetingOutline from './MeetingOutline.tsx';
+import ActionItems from './ActionItems.tsx';
 
 const MIN_TRANSCRIPT = 220;
 const MAX_TRANSCRIPT = 640;
@@ -211,30 +212,7 @@ export default function MeetingView({
       )}
     </section>
   );
-  const actions = (
-    <section aria-label="Meeting action items" id="help-tasks" tabIndex={-1} className="meeting-action-card">
-      <h2>{!hideSummary && <WorkspaceIcon name="tasks"/>}Meeting action items ({actionItems.length})</h2>
-      {onEdit && <form className="manual-action" onSubmit={event => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const text = String(new FormData(form).get('text') ?? '').trim();
-        if (!text) return;
-        const item = { id: 'user-task-' + crypto.randomUUID(), text };
-        onEdit(current => ({ ...current, actionItems: [...current.actionItems, item] }));
-        form.reset();
-      }}>
-        <label>New action item <input name="text" required pattern=".*\S.*"/></label>
-        <button type="submit" aria-description="Add this task to the meeting.">Add action item</button>
-      </form>}
-      {actionItems.length ? <ul className="action-items">{actionItems.map(item => <li key={item.id}>{item.text}{taskEvidence?.(item)}
-        {onEdit && <details><summary>Edit task</summary><form key={item.text} onSubmit={event => { event.preventDefault(); const text = String(new FormData(event.currentTarget).get('task') ?? '').trim(); if (text) onEdit(current => ({ ...current, actionItems: current.actionItems.map(task => task.id === item.id ? { ...task, text } : task) })); }}>
-          <label>Task text <input name="task" defaultValue={item.text} required/></label><button aria-description="Apply the edited task wording." type="submit">Save task</button>
-          <button aria-description="Remove this task from the meeting." type="button" onClick={() => onEdit(current => ({ ...current, actionItems: current.actionItems.filter(task => task.id !== item.id) }))}>Delete task</button>
-        </form></details>}
-      </li>)}</ul>
-        : <p className="action-items-empty">No action items yet.</p>}
-    </section>
-  );
+  const actions = <ActionItems items={actionItems} onEdit={onEdit} taskEvidence={taskEvidence} checklist={!taskEvidence} showIcon={!hideSummary}/>;
 
   if (!reading) return (
     <section aria-label="Meeting results" data-topic-count={nodes.length}>
